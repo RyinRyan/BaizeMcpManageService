@@ -38,7 +38,7 @@ class DatabaseRoundtrip(unittest.TestCase):
     def test_publish_bind_discover_revoke(self):
         import httpx
         from fastmcp import Client
-        from runtime.runtime import create_app
+        from src.mcp_runtime.app import create_app
         from src.database.conn import engine
         from src.database.table.baize_table import Base as BaizeBase
         from src.database.table.mcp_crud import Base as MarketBase

@@ -3,7 +3,6 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY main.py app.sh ./
-COPY runtime ./runtime
 COPY src ./src
 ENV HOST=0.0.0.0 PORT=8000
 EXPOSE 8000

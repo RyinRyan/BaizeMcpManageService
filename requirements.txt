@@ -8,3 +8,6 @@ httpx>=0.28,<1
 httpx2
 jsonschema>=4,<5
 uvicorn>=0.34,<1
+
+nacos-sdk-python==1.0.0
+PyYAML>=6,<7

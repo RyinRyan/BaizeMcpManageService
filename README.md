@@ -30,7 +30,7 @@
 | BAIZE_APPKEY_URL | 应用凭据查询地址，沿用 difyAppId、userId、type 参数和 data 字段。 |
 | HOST、PORT | 服务监听地址和端口。 |
 
-原环境 Nacos 中的地址改由部署环境注入；应用调用凭据仍按用户和应用实时查询。入口应沿用能验证并覆盖身份头的网关。企业 CA 安装到宿主或容器信任链。程序正常启动不自动建表。复用 t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage 六张表。全新空测试库可在配置 DATABASE_URL 后执行 python -m runtime.init_test_db 显式建表。
+生产部署可设置 BAIZE_CONFIG_SOURCE=nacos，提供 NACOS_SERVER_ADDRESSES、NACOS_NAMESPACE、NACOS_DATA_ID，分组默认 DEFAULT_GROUP；有鉴权时提供 NACOS_USERNAME 和 NACOS_PASSWORD。也可用原环境变量 env 推导 MCPMagenementService-{env}.yaml（保留原拼写）。进程首次取配置时读取一次 YAML，数据库映射 database.host/port/user/password/database，白泽映射 mcp.baizeagent.url/subscribed/apiKey。配置更新后重启服务生效。Nacos 模式配置缺失会报错，本地联调可显式选择 BAIZE_CONFIG_SOURCE=env 使用上表变量。应用调用凭据仍按用户和应用实时查询。入口应沿用能验证并覆盖身份头的网关。企业 CA 安装到宿主或容器信任链。程序正常启动不自动建表。复用 t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage 六张表。全新空测试库可在配置 DATABASE_URL 后执行 python -m src.database.init_test_db 显式建表。
 
 ## 入口与行为
 
@@ -49,12 +49,12 @@
 
 ## 源码入口
 
-- main.py、app.sh、runtime/runtime.py：进程入口、两套 MCP 应用、REST 挂载及生命周期。
+- main.py、app.sh、src/mcp_runtime/app.py：进程入口、两套 MCP 应用、REST 挂载及生命周期。
 - src/mcp_management：管理 API、请求/响应模型、事务内写入。
 - src/database：与原表对应的 SQLAlchemy 模型及 mapper。
-- runtime/importer.py、model.py：OpenAPI 编译与旧记录还原。
-- runtime/repository.py、catalog.py、access.py：读取有效绑定、缓存编译结果、调用前校验。
-- runtime/baize_schema.py、identity.py、dify.py：白泽工具定义、订阅与凭据、SSE 终态处理。
+- src/mcp_runtime/importer.py、model.py：OpenAPI 编译与旧记录还原。
+- src/mcp_runtime/repository.py、catalog.py、access.py：读取有效绑定、缓存编译结果、调用前校验。
+- src/mcp_runtime/baize_schema.py、identity.py、dify.py：白泽工具定义、订阅与凭据、SSE 终态处理。
 
 ## 验证
 
@@ -62,4 +62,4 @@
 
 无需企业配置即可运行核心和静态契约测试。具备 FastMCP 4.2.6 与 httpx2 时，test_fastmcp_live 会使用真实 MCP 客户端和模拟 HTTP 上游。对一次性 PostgreSQL 测试库，将 DATABASE_URL 和 BAIZE_TEST_DATABASE_URL 指向同一测试库，再运行同一命令。test_database_roundtrip 会显式建表，启动统一服务与本地模拟上游，依次执行 REST 发布、绑定、MCP 发现和调用、撤销绑定、直接调用被拒，并检查上游收到的请求次数。
 
-交付环境检查结果：14 项通过；真实 FastMCP 和 PostgreSQL 两项集成测试因依赖和数据库不可用而跳过。已检查压缩包本地导入路径和 Python 语法。企业包源安装、ASGI 宿主启动、实际数据兼容性、Nacos 值映射和 Dify 端到端尚待联调。
+交付环境检查结果：17 项通过；真实 FastMCP 和 PostgreSQL 两项集成测试因依赖和数据库不可用而跳过。已检查压缩包本地导入路径和 Python 语法。企业包源安装、ASGI 宿主启动、实际数据兼容性、真实 Nacos 连接和 Dify 端到端尚待联调。

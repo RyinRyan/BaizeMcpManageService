@@ -19,7 +19,7 @@ from anyio import from_thread
 from src.utils.common_logger import GeneralLogger
 from src.utils.constants import TZ_UTC_8
 from src.utils.decorators import transactional
-from runtime.importer import compile_import, ImportedTool
+from src.mcp_runtime.importer import compile_import, ImportedTool
 from src.utils.time_util import date_format
 
 logger = GeneralLogger().get_logger()

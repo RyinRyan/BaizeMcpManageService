@@ -1,8 +1,8 @@
 import unittest
 from types import SimpleNamespace
-from runtime.importer import operations
-from runtime.baize_schema import make_spec
-from runtime.catalog import Catalog
+from src.mcp_runtime.importer import operations
+from src.mcp_runtime.baize_schema import make_spec
+from src.mcp_runtime.catalog import Catalog
 
 
 def specification():
@@ -41,7 +41,7 @@ class PublicationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await catalog.resolve(rows[:1]), ["listOrders"])
 
     def test_direct_call_requires_current_endpoint_binding(self):
-        from runtime.access import require_binding
+        from src.mcp_runtime.access import require_binding
         first = [("same_name", "upstream-a", {})]
         second = [("same_name", "upstream-b", {})]
         self.assertEqual(require_binding(first, "same_name")[1], "upstream-a")

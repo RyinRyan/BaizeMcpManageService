@@ -1,6 +1,6 @@
 import httpx
 
-from .settings import required
+from src.config.settings import required
 
 
 def subscribed(user, app):

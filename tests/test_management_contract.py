@@ -23,7 +23,7 @@ class ManagementContractTests(unittest.TestCase):
         self.assertEqual(routes("mcp_marketplace.py"), set())
 
     def test_internal_imports_resolve_in_archive(self):
-        for file in [*BASE.glob("src/**/*.py"), *BASE.glob("runtime/*.py"), BASE / "main.py"]:
+        for file in [*BASE.glob("src/**/*.py"), BASE / "main.py"]:
             for node in ast.walk(ast.parse(file.read_text())):
                 if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in {"src", "runtime"}:
                     module = BASE.joinpath(*node.module.split("."))

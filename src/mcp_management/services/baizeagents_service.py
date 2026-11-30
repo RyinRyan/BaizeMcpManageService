@@ -2,7 +2,7 @@ import json
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from src.database.table.baize_table import BaizeTool
-from runtime.baize_schema import make_spec
+from src.mcp_runtime.baize_schema import make_spec
 from src.utils.decorators import transactional
 
 

@@ -1,8 +1,8 @@
 import unittest
 
-from runtime.catalog import Catalog
-from runtime.dify import consume
-from runtime.model import spec_for
+from src.mcp_runtime.catalog import Catalog
+from src.mcp_runtime.dify import consume
+from src.mcp_runtime.model import spec_for
 
 
 def route():

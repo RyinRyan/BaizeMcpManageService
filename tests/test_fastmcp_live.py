@@ -2,7 +2,7 @@
 import unittest
 from importlib.util import find_spec
 
-from runtime.model import spec_for
+from src.mcp_runtime.model import spec_for
 
 
 @unittest.skipUnless(find_spec("fastmcp") and find_spec("httpx2"), "requires FastMCP 4.2.6 + httpx2")

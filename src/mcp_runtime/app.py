@@ -1,4 +1,4 @@
-"""Run from the checked-out repository: uvicorn baize_v4.runtime:create_app --factory."""
+"""Run from the checked-out repository: uvicorn src.mcp_runtime.app:create_app --factory."""
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
 from copy import deepcopy
@@ -24,7 +24,7 @@ from fastmcp.exceptions import ToolError
 from .dify import consume
 from .model import check_refs, spec_for
 from .identity import app_key as query_app_key, subscribed as query_subscribe_list
-from .settings import required
+from src.config.settings import required
 
 logger = logging.getLogger(__name__)
 RESERVED = {"user", "authorization", "response_mode"}

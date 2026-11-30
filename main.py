@@ -1,7 +1,7 @@
 import logging
 import os
 
-from runtime.runtime import create_app
+from src.mcp_runtime.app import create_app
 
 if __name__ == "__main__":
     import uvicorn
