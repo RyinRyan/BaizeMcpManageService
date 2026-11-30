@@ -1,0 +1,206 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+# Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+from datetime import datetime
+from typing import List
+from uuid import UUID, uuid4
+
+from fastapi import HTTPException
+from fastapi_pagination import Page
+from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError, IntegrityError
+from sqlalchemy.orm import Session
+
+from src.database.mapper import server_mapper, tool_reference_mapper, tool_mapper
+from src.database.mapper.server_mapper import update_server_info
+from src.database.table.mcp_crud import McpServer
+from src.mcp_management.schemas.base_response import HttpStatusCode
+from src.mcp_management.schemas.server import ServerCreateRequest, ServerResponse, ServerDetailsResponse, \
+    ServerUpdateRequest
+from src.mcp_management.schemas.tool import ToolResponse
+from src.mcp_management.schemas.tool_reference import ToolReferenceCreate
+from src.utils.common_logger import GeneralLogger
+from src.utils.constants import TZ_UTC_8
+from src.utils.decorators import transactional
+from src.utils.time_util import date_format
+
+logger = GeneralLogger().get_logger()
+
+
+class ServerService:
+    def __init__(self, db: Session):
+        self.db = db
+
+    @transactional
+    def create_server(self, user_id: str, server_create: ServerCreateRequest) -> ServerResponse:
+        """
+        Create a server.
+        :param user_id: The w3 account of the creator.
+        :param server_create: The create request.
+        :return: The success response of the creation.
+        """
+        try:
+            self._validate_tools(server_create.tool_list)
+            server_create.id = uuid4()
+            server_create.author = user_id
+            server_create.created_at = datetime.now(TZ_UTC_8).replace(tzinfo=None)
+            server_create.updated_at = datetime.now(TZ_UTC_8).replace(tzinfo=None)
+            server_create.endpoint = server_create.endpoint
+            mcp_server = server_mapper.create_server(db=self.db, server_create=server_create)
+
+            tool_reference_create_list: list[ToolReferenceCreate] = []
+            for tool_id in server_create.tool_list:
+                tool_reference_create = ToolReferenceCreate(
+                    id=uuid4(),
+                    tool_id=tool_id,
+                    server_id=mcp_server.id
+                )
+                tool_reference_create_list.append(tool_reference_create)
+
+            tools_count = tool_reference_mapper.create_tool_reference(
+                db=self.db, tool_reference_create_list=tool_reference_create_list
+            )
+            logger.info(
+                f'[ServerService] Server {server_create.id} has been created successfully. It has {tools_count} tools'
+            )
+            server_response = ServerResponse.model_validate(mcp_server)
+            server_response.tools_count = tools_count
+
+            return server_response
+        except IntegrityError as e:
+            logger.error(f"Duplicate name found: {e}")
+            raise HTTPException(status_code=400, detail=f"端点{server_create.endpoint}与已有MCP服务重复，请修改后重试；")
+        except (ValidationError, SQLAlchemyError) as e:
+            logger.exception(f'Failed to create server: {e}.')
+            raise HTTPException(HttpStatusCode.SERVER_ERROR, detail=f'创建MCP服务失败')
+
+    @transactional
+    def delete_server(self, server_id: UUID, user_id: str):
+        """
+        Delete a mcp_server.
+        :param server_id: The ID of the mcp_server to be deleted.
+        :return: The delete response.
+        """
+        try:
+            mcp_server = self._get_server(server_id)
+            self._check_permissions(mcp_server, user_id)
+            tool_reference_mapper.delete_tool_reference(db=self.db, server_id=server_id)
+            logger.info(f'[ServerService] The tools reference of mcp_server {server_id} has been deleted successfully.')
+            server_mapper.delete_server(db=self.db, server_id=server_id)
+            logger.info(f'[ServerService] The mcp_server {server_id} has been deleted successfully.')
+        except SQLAlchemyError as e:
+            logger.exception(f'[ServerService] Fail to delete mcp_server {server_id}: {e}')
+            raise HTTPException(HttpStatusCode.SERVER_ERROR, detail=f'删除MCP服务失败')
+
+    def get_server(self, server_id: UUID) -> ServerDetailsResponse | None:
+        """
+        Get server info and tools under the server.
+        :param server_id: The server ID.
+        :return: The get server response.
+        """
+        try:
+            mcp_server = self._get_server(server_id)
+            mcp_tools = tool_mapper.get_tools_by_server(db=self.db, server_id=server_id)
+            response = ServerDetailsResponse.model_validate(mcp_server)
+            response.tools = [ToolResponse.model_validate(mcp_tool) for mcp_tool in mcp_tools]
+            return response
+        except (ValidationError, SQLAlchemyError) as e:
+            logger.exception(f'[ServerService] Failed to get server {e}')
+            raise HTTPException(HttpStatusCode.SERVER_ERROR, detail='获取MCP服务失败')
+
+    def filter_server(self, server_filter: str = None, sort_by: str = None, sort_order: str = "asc",
+                      author: str = None) -> Page[ServerResponse]:
+        try:
+            return server_mapper.search_servers_with_pagination(
+                db=self.db,
+                filter=server_filter,
+                sort_by=sort_by,
+                sort_order=sort_order,
+                author=author
+            )
+        except Exception as e:
+            logger.exception(f'[ServerService] Failed to get filtered servers: {e}')
+            raise HTTPException(HttpStatusCode.SERVER_ERROR, detail='获取MCP服务失败')
+
+    @transactional
+    def update_server(self, server_update: ServerUpdateRequest, server_id: UUID, user_id: str) -> ServerResponse:
+        """
+        Update server info and tools under the server.
+        :param server_update: The update request.
+        :param server_id: The ID of the server to be updated.
+        :return: The updated server response.
+        """
+        mcp_server = self._get_server(server_id)
+        self._check_permissions(mcp_server, user_id)
+        update_data = self._prepare_update_data(server_update)
+
+        try:
+            tools_count = self._update_server_tools(mcp_server.id, update_data)
+            if update_data:
+                logger.info(f'Updating server info for {mcp_server.id}')
+                update_server_info(db=self.db, server=mcp_server, update_data=update_data)
+                logger.info(f'Successfully updated server info for {mcp_server.id}')
+            response = ServerResponse.model_validate(mcp_server)
+            response.tools_count = tools_count
+            return response
+        except IntegrityError as e:
+            logger.error(f"Duplicate name found: {e}")
+            raise HTTPException(status_code=400, detail=f"端点{server_update.endpoint}与已有MCP服务重复，请修改后重试；")
+        except (ValidationError, SQLAlchemyError) as e:
+            logger.exception(f'Fail to update server {server_id}: {e}')
+            raise HTTPException(HttpStatusCode.SERVER_ERROR, detail=f'更新MCP服务失败')
+
+    def _validate_tools(self, tool_list: List[UUID]):
+        invalid_tool_ids = []
+        for tool_id in tool_list:
+            if not tool_mapper.search_tool_by_id(id=tool_id, db=self.db):
+                invalid_tool_ids.append(tool_id)
+
+        if invalid_tool_ids:
+            logger.warning(f'Invalid tool IDs: {invalid_tool_ids}')
+            raise HTTPException(status_code=400, detail=f"包含无效MCP工具ID")
+
+    def _prepare_update_data(self, server_update):
+        update_data = server_update.model_dump(exclude_unset=True)
+        update_data['updated_at'] = datetime.now(TZ_UTC_8).replace(tzinfo=None)
+        if not update_data:
+            raise HTTPException(HttpStatusCode.VALIDATION_ERROR, detail='MCP服务更新信息为空，请修改后重试')
+        return update_data
+
+    def _get_server(self, server_id: UUID) -> McpServer:
+        mcp_server = server_mapper.get_server(db=self.db, server_id=server_id)
+        if not mcp_server:
+            logger.warning(f'Server {server_id} not found.')
+            raise HTTPException(HttpStatusCode.NOT_FOUND, detail='MCP服务不存在')
+        return mcp_server
+
+    def _check_permissions(self, mcp_server: McpServer, user_id: str):
+        if user_id != mcp_server.author:
+            logger.warning(f'User {user_id} does not have permission to update server {mcp_server.name}.')
+            raise HTTPException(
+                status_code=403,
+                detail=f"当前用户 {user_id} 没有权限操作MCP服务: {mcp_server.name}"
+            )
+
+    def _update_server_tools(self, server_id: UUID, update_data: dict) -> int:
+        if 'tool_list' in update_data:
+            logger.info(f'Start update server {server_id} tools.')
+            tool_list = update_data.pop('tool_list')
+            self._validate_tools(tool_list)
+            tool_reference_mapper.delete_tool_reference(db=self.db, server_id=server_id)
+            tool_reference_create_list = [
+                ToolReferenceCreate(
+                    id=uuid4(),
+                    tool_id=tool_id,
+                    server_id=server_id
+                ) for tool_id in tool_list
+            ]
+            tools_count = tool_reference_mapper.create_tool_reference(
+                db=self.db, tool_reference_create_list=tool_reference_create_list
+            )
+            logger.info(f'Server {server_id} tools has been updated successfully. It has {tools_count} tools')
+            return tools_count
+        return tool_reference_mapper.count_tool_reference(db=self.db, server_id=server_id)
+
+
+

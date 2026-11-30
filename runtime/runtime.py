@@ -1,0 +1,212 @@
+"""Run from the checked-out repository: uvicorn baize_v4.runtime:create_app --factory."""
+import asyncio
+from contextlib import AsyncExitStack, asynccontextmanager
+from copy import deepcopy
+import json
+import logging
+from typing import Any
+
+import httpx
+import httpx2
+from fastapi import FastAPI
+from fastmcp import FastMCP
+from fastmcp.server.dependencies import get_context, get_http_request
+from fastmcp.server.providers import Provider
+from fastmcp.server.middleware import Middleware
+from fastmcp.tools import Tool, ToolResult
+from jsonschema import validate
+from starlette.responses import JSONResponse
+
+from . import repository
+from .catalog import Catalog
+from .access import require_binding
+from fastmcp.exceptions import ToolError
+from .dify import consume
+from .model import check_refs, spec_for
+from .identity import app_key as query_app_key, subscribed as query_subscribe_list
+from .settings import required
+
+logger = logging.getLogger(__name__)
+RESERVED = {"user", "authorization", "response_mode"}
+
+
+def identity():
+    headers = get_http_request().headers
+    return headers.get("x-user-id", ""), headers.get("x-app-id", "")
+
+
+def record_usage(market, user, name, endpoint):
+    from src.database.conn import get_db_context
+    from src.database.mapper.baize_server_mapper import insert_server_usage
+    from src.database.mapper.server_mapper import insert_market_usage, search_server_by_endpoint
+    from src.database.table.baize_table import BaizeServerUsage
+    from src.database.table.mcp_crud import McpMarketUsage
+    fields = {"user_id": user, "type": "tool" if name else "server"}
+    if name:
+        fields["tool_name"] = name
+    with get_db_context() as db:
+        if market:
+            if not name:
+                server = search_server_by_endpoint(db, endpoint)
+                if server is None:
+                    return
+                fields["server_id"] = str(server.id)
+            insert_market_usage(db, McpMarketUsage(**fields))
+        else:
+            insert_server_usage(db, BaizeServerUsage(**fields))
+
+
+class Usage(Middleware):
+    def __init__(self, market):
+        self.market = market
+
+    async def record(self, name):
+        request = get_http_request()
+        try:
+            await asyncio.to_thread(record_usage, self.market, identity()[0], name,
+                                    getattr(request.state, "endpoint", ""))
+        except Exception:
+            logger.exception("MCP usage recording failed")
+
+    async def on_list_tools(self, context, call_next):
+        await self.record(None)
+        return await call_next(context)
+
+    async def on_call_tool(self, context, call_next):
+        if self.market:
+            endpoint = get_http_request().state.endpoint
+            rows = await asyncio.to_thread(repository.market_rows, endpoint)
+            try:
+                require_binding(rows, context.message.name)
+            except LookupError as exc:
+                raise ToolError("Tool unavailable on this endpoint") from exc
+        await self.record(context.message.name)
+        return await call_next(context)
+
+
+class MarketProvider(Provider):
+    def __init__(self, catalog):
+        super().__init__()
+        self.catalog = catalog
+
+    async def _list_tools(self):
+        rows = await asyncio.to_thread(repository.market_rows, get_http_request().state.endpoint)
+        return await self.catalog.resolve(rows or [])
+
+
+class DifyTool(Tool):
+    app_id: str
+    upstream_path: str
+
+    async def run(self, arguments: dict[str, Any]) -> ToolResult:
+        user, app = identity()
+        if not user or not app or self.app_id not in await asyncio.to_thread(query_subscribe_list, user, app):
+            raise ValueError("application subscription required")
+        if any(key.lower() in RESERVED for key in arguments):
+            raise ValueError("reserved argument")
+        validate(arguments, self.parameters)
+        key = await asyncio.to_thread(query_app_key, self.app_id, user, app)
+        if not key:
+            raise ValueError("application credential unavailable")
+        url = required("BAIZE_DIFY_URL").rstrip("/") + self.upstream_path
+        ctx = get_context()
+
+        async def notify(item):
+            await ctx.report_progress(progress=1, total=1)
+            await ctx.info(json.dumps([{"from": "dify"}, item], ensure_ascii=False))
+
+        async with httpx.AsyncClient(timeout=60) as client:
+            async with client.stream("POST", url, headers={"Authorization": "Bearer " + key},
+                                     json={**arguments, "user": user, "response_mode": "streaming"}) as response:
+                response.raise_for_status()
+                result = await consume(response.aiter_lines(), self.upstream_path == "/chat-messages", notify)
+        return ToolResult(content=result)
+
+
+class BaizeProvider(Provider):
+    async def _list_tools(self):
+        user, app = identity()
+        if not user or not app:
+            return []
+        ids = set(await asyncio.to_thread(query_subscribe_list, user, app))
+        tools = {}
+        for name, app_id, spec in await asyncio.to_thread(repository.baize_rows):
+            if app_id not in ids:
+                continue
+            for path, methods in spec["paths"].items():
+                path = "/" + path.lstrip("/")
+                op = methods.get("post", {})
+                if path not in {"/chat-messages", "/workflows/run"} or op.get("operationId") != name:
+                    continue
+                schema = deepcopy(op["requestBody"]["content"]["application/json"]["schema"])
+                if "$ref" in schema:
+                    prefix = "#/components/schemas/"
+                    ref = schema["$ref"]
+                    if not ref.startswith(prefix):
+                        raise ValueError("unsupported Dify body reference")
+                    schema = deepcopy(spec["components"]["schemas"][ref[len(prefix):]])
+                for field in list(schema.get("properties", {})):
+                    if field.lower() in RESERVED:
+                        del schema["properties"][field]
+                schema["required"] = [k for k in schema.get("required", []) if k.lower() not in RESERVED]
+                schema["components"] = deepcopy(spec.get("components", {}))
+                check_refs(schema, schema)
+                if name in tools:
+                    raise ValueError(f"duplicate Baize tool {name}")
+                tools[name] = DifyTool(name=name, description=op.get("description") or name,
+                                       parameters=schema, app_id=app_id, upstream_path=path)
+        return list(tools.values())
+
+
+def create_app():
+    stack = AsyncExitStack()
+    clients = {}
+
+    async def compile_tool(name, base_url, route):
+        spec = route["document"] if route.get("format") == "openapi-v1" else spec_for(name, route)
+        if base_url not in clients:
+            clients[base_url] = await stack.enter_async_context(httpx2.AsyncClient(base_url=base_url, timeout=30))
+        server = FastMCP.from_openapi(openapi_spec=spec, client=clients[base_url], mcp_names={name: name})
+        tools = await server.list_tools()
+        if len(tools) != 1 or tools[0].name != name:
+            raise ValueError(f"published name mismatch: {name}")
+        return tools[0]
+
+    market = FastMCP("Management", providers=[MarketProvider(Catalog(compile_tool))])
+    baize = FastMCP("baizeagentMCP", providers=[BaizeProvider()])
+    market.add_middleware(Usage(True))
+    baize.add_middleware(Usage(False))
+    market_app = market.http_app(path="/mcp", stateless_http=True)
+    baize_app = baize.http_app(path="/mcp", stateless_http=True)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        async with stack:
+            await stack.enter_async_context(market_app.lifespan(app))
+            await stack.enter_async_context(baize_app.lifespan(app))
+            yield
+
+    root = FastAPI(lifespan=lifespan)
+    from src.mcp_management.host import install_management
+    install_management(root)
+    root.mount("/market", market_app)
+    root.mount("/baize", baize_app)
+
+    async def gateway(scope, receive, send):
+        if scope["type"] == "http":
+            path = scope["path"]
+            prefix = "/market/mcp"
+            if path == prefix or path.startswith(prefix + "/"):
+                endpoint = path[len(prefix):]
+                rows = await asyncio.to_thread(repository.market_rows, endpoint)
+                if rows is None and endpoint.endswith("/"):
+                    endpoint = endpoint[:-1]
+                    rows = await asyncio.to_thread(repository.market_rows, endpoint)
+                if rows is None:
+                    response = JSONResponse({"error": "Endpoint not configured", "code": 404,
+                                             "message": "Endpoint is not configured"}, status_code=404)
+                    return await response(scope, receive, send)
+                scope = {**scope, "path": prefix, "raw_path": prefix.encode(),
+                         "state": {**scope.get("state", {}), "endpoint": endpoint}}
+        await root(scope, receive, send)
+    return gateway
