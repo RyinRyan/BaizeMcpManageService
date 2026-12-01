@@ -1,0 +1,80 @@
+# 验证记录
+
+归档每次非平凡改动的验证过程与证据：在什么环境、跑了什么命令、结果如何、还剩什么没验。验证规范见根目录 [AGENTS.md](../../AGENTS.md)「验证规范」。
+
+## 索引
+
+| 记录 | 主题 | 结论 | 日期 | 关联设计 |
+|---|---|---|---|---|
+| [logging-loguru.md](logging-loguru.md) | 日志切换到 loguru | 通过；3 项待企业环境补验 | 2026-12-01 | [../design/logging-loguru.md](../design/logging-loguru.md) |
+
+## 常驻验证手段
+
+以下是仓库内长期存在的验证手段，不属于某一次改动；各次记录引用它们即可。
+
+| 手段 | 覆盖 | 前置条件 | 说明 |
+|---|---|---|---|
+| `python -m unittest discover -s tests -v` | 配置、运行时、发布、日志、路由清单 | 无需外部服务 | README「验证」节记录的交付基线为 27 项通过、1 项跳过；2026-12-01 本机为 38 项通过、2 项跳过，见 logging-loguru 记录 |
+| `tests/test_fastmcp_live.py` | 真实 FastMCP 编译、发现与 HTTP 调用 | fastmcp 4.2.6 与 httpx2 | 缺依赖时自动跳过，交付前必须在具备依赖的环境实际执行 |
+| `tests/test_database_roundtrip.py` | HTTP → PostgreSQL → MCP 全链路 | 一次性测试库，`testing.database_roundtrip: true` | 会显式建表并写数据，用完关闭开关 |
+| `tests/integration/market_acceptance.py` | 运行中服务的市场与白泽生命周期验收 | 服务已启动并连接测试库 | 用例与标准见 [tests/integration/README.md](../../tests/integration/README.md) |
+| 白泽真实 Dify 联调 | chat-messages、workflows/run 的真实调用 | 已订阅的测试应用与测试用户 | 手工执行，步骤见 tests/integration/README.md 末段 |
+
+## 记录要求
+
+- 环境写清 Python 与关键包版本、数据库与 Nacos 是否可用、是否在受限沙箱中执行；跳过的用例必须写明原因与补验计划。
+- 结果逐项写通过 / 失败 / 跳过，证据放日志或输出摘录并脱敏，不出现密码、apiKey、Authorization 头。
+- 遗留项写明原因与计划；遗留项未关闭前结论只能是「有条件通过」。
+
+## 命名
+
+`<topic>.md`，与对应设计文档 `docs/design/<topic>.md` 同名。
+
+## 模板
+
+复制以下骨架新建记录：
+
+```markdown
+# 验证记录：<主题>
+
+| 项 | 内容 |
+|---|---|
+| 日期 | YYYY-MM-DD（Asia/Shanghai） |
+| 关联设计 | docs/design/<topic>.md |
+| 变更范围 | 提交哈希或文件列表 |
+| 结论 | 通过 / 有条件通过 / 不通过 |
+
+## 1. 验证范围
+逐条列出要证明的点，对应设计目标或 AGENTS.md 的必做项。
+
+## 2. 环境
+
+| 项 | 值 |
+|---|---|
+| 操作系统 / Python | |
+| 关键依赖版本 | fastmcp、uvicorn、fastapi、loguru 等 |
+| 数据库 / Nacos | 可用 / 不可用 / 模拟 |
+| 执行限制 | 沙箱、网络、命名管道等 |
+
+## 3. 验证项与命令
+
+| 编号 | 验证项 | 命令 / 步骤 | 预期 |
+|---|---|---|---|
+
+## 4. 结果
+
+| 编号 | 结果 | 说明 |
+|---|---|---|
+
+## 5. 证据
+
+## 6. 遗留与后续验证
+
+| 事项 | 原因 | 计划 |
+|---|---|---|
+
+## 7. 变更记录
+
+| 日期 | 内容 | 提交 |
+|---|---|---|
+```

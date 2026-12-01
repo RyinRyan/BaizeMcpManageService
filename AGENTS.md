@@ -1,0 +1,139 @@
+# AGENTS.md
+
+本文件面向在本仓库工作的开发者与 AI 编码代理，规定三件事：怎么写代码（开发规范）、怎么证明改对了（验证规范）、设计与验证文档放在哪里（文档归档）。运行与配置细节以 [README.md](README.md) 为准，本文件不重复。
+
+## 项目概览
+
+- 单进程 FastMCP 4 服务：管理 REST API 与两套 MCP 应用共用同一端口、同一 PostgreSQL 数据库（六张表）。
+- 入口 `main.py`：读取 `config.yaml`（可选 Nacos）→ `setup_logging` → `uvicorn.run(create_app(), log_config=None)`。
+- 部署形态：`./app.sh` 本地运行，或 Docker（`python:3.12-slim`）；日志只写 stderr，不落文件。
+- Python 3.11+。依赖以 `requirements.txt` 为准，必须能从企业包源安装（`fastmcp==4.2.6`、`httpx2`、`nacos-sdk-python==1.0.0` 不在公共 PyPI）。
+
+## 目录结构
+
+| 路径 | 内容 |
+|---|---|
+| `main.py`、`app.sh`、`Dockerfile` | 进程入口与部署 |
+| `config.yaml` | 非敏感配置；`server`、`testing`、`nacos` 三段始终取自此文件 |
+| `src/config/settings.py` | 配置加载与校验，`settings()` 进程内缓存一次 |
+| `src/mcp_management/` | 管理 API：`routers/` → `services/`（`@transactional`）→ `schemas/`（请求/响应模型、全局异常处理） |
+| `src/database/` | `table/` SQLAlchemy 模型、`mapper/` 查询与写入、`conn.py` 引擎与会话、`init_test_db.py` 显式建表 |
+| `src/mcp_runtime/` | 市场 MCP（`/market/mcp/<endpoint>`）与白泽 MCP（`/baize/mcp`）：绑定读取、编译缓存、调用前校验、Dify 流处理 |
+| `src/utils/` | `common_logger.py`（loguru）、`decorators.py`（事务）、`constants.py`（`TZ_UTC_8`）、`time_util.py` |
+| `tests/` | unittest 用例；`tests/integration/` 为针对运行中服务的验收脚本 |
+| `docs/design/` | 需求与设计文档 |
+| `docs/verify/` | 验证记录 |
+| `AGENTS.md` | 本文件 |
+
+## 常用命令
+
+在项目根目录执行，建议先 `python3 -m venv .venv` 并激活：
+
+    python -m pip install -r requirements.txt        # 安装依赖
+    ./app.sh                                         # 或 python main.py，监听 config.yaml 的 server.host:port
+    python -m unittest discover -s tests -v          # 单元与契约测试
+    python -m src.database.init_test_db              # 仅对空测试库显式建六张表
+    python tests/integration/market_acceptance.py --base-url http://127.0.0.1:8000   # 集成验收，服务运行中执行
+    docker build -t baize-service:4 .                # 镜像构建
+
+## 开发规范
+
+### 配置
+
+1. 程序只读 `config.yaml`，不读环境变量。`server`、`testing`、`nacos` 段永远来自本地文件；`nacos.enabled: true` 时 `database` 与 `mcp.baizeagent` 来自 Nacos，远程配置为空或非法直接报错，不回退本地值。
+2. 新增配置项：在 `settings.py` 给出默认值与类型校验（非法值抛 `ValueError`，信息带完整字段名，如 `server.port must be an integer between 1 and 65535`），在 `tests/test_config.py` 补用例，并同步 README 的配置表。
+3. 账号、密码、apiKey、真实地址一律不得写入仓库；`config.yaml` 只放非敏感值，`.env*` 已被 `.gitignore` 忽略。
+4. 配置在进程首次读取时加载一次，修改后重启生效；不要引入热加载或第二个配置源。
+
+### 日志
+
+1. 统一使用 `from src.utils.common_logger import logger`（loguru）。不要 `import logging`，不要 `print`。
+2. 占位符用 `{}`：`logger.info('Spec {} parse success.', title)`，不支持 `%s`。消息里含字面花括号时不要传位置参数，先用 f-string 拼好。
+3. 捕获异常的分支用 `logger.exception(...)` 自动附带堆栈；日志内容不得包含凭据或 Authorization 头。
+4. 时间固定 UTC+8，格式由 `LOG_FORMAT` 统一。不要在格式里加 `{exception}`（loguru 自动追加，重复会打印两遍）；`diagnose=False` 是有意为之，避免堆栈打印变量值泄露密钥，不要改回。
+5. uvicorn、FastMCP 等自带的 handler 由 `setup_logging` 接管；`main.py` 中 `uvicorn.run(..., log_config=None)` 必须保留，`setup_logging` 必须在导入 `src.mcp_runtime.app` 之后调用。
+6. 日志消息用英文，与现有记录一致；面向用户的响应文案可沿用中文。
+
+### 管理 API（`src/mcp_management`）
+
+1. 分层：路由只做参数绑定与 `BaseResponse` 包装；业务写在 `services/` 的方法里并用 `@transactional` 装饰；SQL 只写在 `database/mapper/`；表结构只在 `database/table/`。
+2. 响应统一 `BaseResponse[T]`；状态码用 `schemas/base_response.py` 的 `HttpStatusCode`；业务错误抛 `HTTPException`，框架级错误交给 `host.py` 注册的全局处理器，不要在路由里 try/except 吞掉。
+3. 身份来自网关透传的请求头：管理接口要求 `x-user-id`，MCP 依赖 `x-user-id`、`x-app-id`；新增接口沿用 `Header(...)` 必填。
+4. 分页用 `fastapi_pagination`：路由声明 `response_model=BaseResponse[Page[T]]` 并加 `dependencies=[Depends(pagination_ctx(Page[T]))]`。
+5. 请求头、路径、方法、状态码、响应模型属于对外契约（见 [docs/design/contract-comparison.md](docs/design/contract-comparison.md)）。改动前先对照契约，改完同步设计文档与 `tests/test_management_contract.py`。
+
+### 数据库
+
+1. 复用六张表：t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage。正常启动不自动建表；建表只走 `python -m src.database.init_test_db`，且只针对空测试库。
+2. 模型变更必须同步 `init_test_db.py` 所用 metadata、`tests/test_database_roundtrip.py` 与设计文档；生产库 DDL 需单独评审。
+3. 驱动为 psycopg3（`postgresql+psycopg`）；连接串密码写明文，代码自动转义，不要预先 URL 编码。
+4. `t_mcp_tool.route` 与 `t_mcp_baize_tool.tool_openapi` 是 JSON 列：新写入的 route 用 `format: openapi-v1` 的单 operation 文档，旧格式由 `src/mcp_runtime/model.py` 的 `spec_for` 兼读；不要引入第三种格式。
+
+### MCP 运行时（`src/mcp_runtime`）
+
+1. 传输为 stateless Streamable HTTP，每次 list/call 读库获取绑定。`Catalog` 只缓存编译结果（键为 name、base_url、route 内容的 SHA-256），不得缓存 endpoint 成员关系或身份信息。
+2. 调用前必须经过 `access.require_binding` 校验当前绑定；撤销绑定后新请求立即拒绝。
+3. `RESERVED = {"user", "authorization", "response_mode"}` 是保留参数名，工具入参与之冲突时剔除或拒绝。
+4. 上游 TLS 默认校验证书（企业 CA 装进宿主或容器信任链）；市场工具超时 30s，白泽 60s；SSE 解析失败、未闭合帧、Dify 错误事件一律显式失败，不要吞掉。
+5. 应用凭据按用户与应用实时查询（`identity.py`），不得缓存或落库。
+
+### 代码风格与依赖
+
+1. Python 3.11+ 语法，4 空格缩进，标识符与 docstring 用英文。文件头沿用同目录既有约定：`src/mcp_management` 下保留版权头，其他目录不加。
+2. 公开函数带类型标注，模块级常量大写，新模块提供一行 docstring 说明职责。
+3. 时间统一用 `src/utils/constants.py` 的 `TZ_UTC_8` 与 `time_util.date_format`，不要各处手写时区。
+4. 新依赖必须写入 `requirements.txt`（与现有风格一致的上限/下限），能从企业包源安装，且在 `python:3.12-slim` 中不需要额外系统库；否则同步修改 Dockerfile 并在验证记录中说明。
+5. 不要引入新的配置源、日志框架、Web 框架或 ORM。
+
+### Git
+
+1. 提交标题用英文祈使句、单行概括（如 `Add live HTTP and MCP lifecycle acceptance tests`），一次提交只做一个主题。
+2. 不提交密钥、`.env*`、`__pycache__/`、虚拟环境、日志（见 `.gitignore`）。
+3. 变更配置项、入口或对外行为时，必须在同一提交里更新 README 对应段落。
+
+## 验证规范
+
+### 每次改动必做
+
+1. 语法：`python -m compileall -q main.py src tests` 无输出。
+2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`。
+3. 冒烟：能连到数据库与 Nacos 时执行 `python main.py`，访问 `/docs` 返回 200，stderr 中 uvicorn 与业务日志都是 `时间 +08:00 | 级别 | 来源:函数:行号 - 消息` 格式。
+4. 文档：README 的配置表、入口与行为表与实际一致；非平凡改动在 `docs/` 归档设计与验证记录（见下文）。
+
+### 按改动类型追加
+
+| 改动 | 追加验证 |
+|---|---|
+| 管理 API 路由、模型、错误码 | `tests/test_management_contract.py` 通过；对照 [docs/design/contract-comparison.md](docs/design/contract-comparison.md) 逐项核对；运行 `tests/integration/market_acceptance.py` |
+| 数据库模型、mapper | `tests/test_database_roundtrip.py` 实际执行（一次性 PostgreSQL + `testing.database_roundtrip: true`，用完关闭） |
+| MCP 运行时、OpenAPI 编译、Dify 流 | `tests/test_core.py`、`tests/test_publication.py`；具备 fastmcp 4.2.6 与 httpx2 的环境必须让 `tests/test_fastmcp_live.py` 执行而非跳过 |
+| 日志 | `tests/test_logging.py`；启动后检查 stderr 格式与无敏感信息 |
+| Dockerfile、requirements | `docker build -t baize-service:4 .` 成功，并用该镜像启动一次 |
+| config.yaml 结构 | `tests/test_config.py`；README 配置表 |
+
+### 通过标准
+
+- `unittest` 输出 `OK`。允许跳过的只有依赖环境的用例（`test_fastmcp_live`、`test_database_roundtrip`），且必须在验证记录中写明跳过原因与补验计划。
+- 不得通过修改断言、缩小用例范围让测试通过；行为确需变化时同步更新契约文档与测试。
+- 日志中不得出现密码、apiKey、Authorization 头。
+- 冒烟或集成验证出现 500 时，先对照服务日志中同一请求的异常，再判断是环境问题还是代码问题。
+
+### 验证记录
+
+非平凡改动完成后在 `docs/verify/<topic>.md` 记录：环境（Python 与关键包版本、数据库/Nacos 是否可用、是否在受限沙箱中）、执行的命令、逐项结果（通过/失败/跳过及原因）、证据（日志或输出摘录）、遗留项与结论。模板见 [docs/verify/README.md](docs/verify/README.md)。
+
+## 文档归档
+
+| 目录 | 放什么 | 何时写 |
+|---|---|---|
+| `docs/design/` | 需求与设计：背景、目标与非目标、方案与关键决策、备选取舍、接口/数据/配置影响、风险与回退 | 动手实现前；接口契约、数据格式、运行时行为、基础设施（配置、日志、部署）变化必须写 |
+| `docs/verify/` | 验证记录：范围、环境、命令、逐项结果、证据、遗留、结论 | 验证完成后、交付前 |
+
+- 命名 `<topic>.md`，kebab-case；同一主题的设计与验证记录使用相同 `<topic>`（如 `logging-loguru`）。两目录各自的 `README.md` 是索引和模板。
+- 文档中的日期使用 Asia/Shanghai 时间；记录基线提交哈希或变更文件列表以便追溯。
+- README 只保留运行必需的信息，设计细节与验证证据放到 `docs/`，README 用链接指向。
+
+## 任务协作（DSH 任务看板）
+
+- 开工前查看看板中的 todo 任务并先认领（todo→in_progress）再动代码；读评论获取最新要求，评论要求等待或暂缓时停止并汇报。
+- 实现并自验后提交执行报告（改动文件、验证方式与结果、风险），再把任务移到 in_review；任务完成（done）由用户确认，代理不得自行标记。
