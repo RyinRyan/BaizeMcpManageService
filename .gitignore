@@ -13,7 +13,7 @@ htmlcov/
 venv/
 env/
 
-# 环境变量与本地密钥（与 .dockerignore 保持一致）
+# 环境变量与本地密钥
 .env
 .env.*
 *.env

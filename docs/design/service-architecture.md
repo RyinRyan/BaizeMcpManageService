@@ -18,7 +18,7 @@
 | R2 | 对外契约不变 | REST 路径、方法、状态码、请求/响应模型与六张表 DDL 与旧分支一致，见契约比对 |
 | R3 | 配置分离 | `config.yaml` 只放非敏感配置；数据库账号、白泽地址、apiKey 查询地址由 Nacos 下发；不读环境变量 |
 | R4 | 绑定与凭据实时生效 | 撤销绑定后新请求立即拒绝；应用凭据按用户与应用实时查询，不缓存 |
-| R5 | 单进程可部署 | Docker 镜像一个进程；日志只写 stderr |
+| R5 | 单进程可部署 | 在部署主机上以 `python main.py` 单进程运行，不使用 Docker；日志只写 stderr |
 | R6 | 可验证 | 无需企业配置即可运行核心与静态契约测试；可选的数据库全链路测试与验收脚本 |
 
 ## 2. 目标与非目标
@@ -93,7 +93,7 @@
 | 风险 | 等级 | 处理 |
 |---|---|---|
 | 旧客户端依赖会话 ID | 中高 | 确认客户端支持无状态 Streamable HTTP；不支持则把 `stateless_http` 改回 `False` |
-| 上游自签名或企业 CA 导致连接失败 | 中 | 企业 CA 安装到宿主或容器信任链，不在代码里关闭校验 |
+| 上游自签名或企业 CA 导致连接失败 | 中 | 企业 CA 安装到宿主机信任链，不在代码里关闭校验 |
 | 新格式 route 无法回退到旧分支 | 中 | 回退前把新导入记录重导或重写为旧格式；首次演练用测试库副本 |
 | 同一 `app_id`/`tool_name` 历史重复行导致白泽工具报错 | 中 | 灰度前清理重复行 |
 | 非法 `sort_by`/`sort_order` 返回 500 | 低 | 契约比对建议让 `HTTPException` 透传或恢复宽松排序，待决策 |
@@ -104,7 +104,7 @@
 
 | 需求 | 验证手段 |
 |---|---|
-| R1、R5 | `python main.py` 冒烟；`docker build` 后启动镜像 |
+| R1、R5 | `python main.py` 冒烟 |
 | R2 | `tests/test_management_contract.py`；对照契约比对逐项核对；`tests/integration/market_acceptance.py` |
 | R3 | `tests/test_config.py`（本地值、Nacos 映射、远程配置非法不回退） |
 | R4 | `tests/test_publication.py`（缓存工具在解绑后不可调、直接调用需当前绑定）；`test_database_roundtrip` |
@@ -115,4 +115,5 @@
 | 日期 | 内容 | 提交 |
 |---|---|---|
 | 2026-12-01 | 回溯整理成文，固定既有设计决策 | 待提交（基线 bc7de94） |
-| 2026-12-01 | Provider 改为请求作用域基类、回环上游不走代理，详见 mcp-loopback-proxy | 待提交（基线 81b12de） |
+| 2026-12-01 | Provider 改为请求作用域基类、回环上游不走代理，详见 mcp-loopback-proxy | e97634a（基线 81b12de） |
+| 2026-12-01 | 部署形态改为仅在主机上直接运行：移除 Dockerfile 与 .dockerignore，R5 与验证要求同步 | 待提交 |

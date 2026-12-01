@@ -6,14 +6,14 @@
 
 - 单进程 FastMCP 4 服务：管理 REST API 与两套 MCP 应用共用同一端口、同一 PostgreSQL 数据库（六张表）。
 - 入口 `main.py`：读取 `config.yaml`（可选 Nacos）→ `setup_logging` → `uvicorn.run(create_app(), log_config=None)`。
-- 部署形态：`./app.sh` 本地运行，或 Docker（`python:3.12-slim`）；日志只写 stderr，不落文件。
+- 部署形态：在主机上以 `./app.sh` 或 `python main.py` 直接运行，不使用 Docker；日志只写 stderr，不落文件。
 - Python 3.11+。依赖以 `requirements.txt` 为准，必须能从企业包源安装（`fastmcp==4.2.6`、`httpx2`、`nacos-sdk-python==1.0.0` 不在公共 PyPI）。
 
 ## 目录结构
 
 | 路径 | 内容 |
 |---|---|
-| `main.py`、`app.sh`、`Dockerfile` | 进程入口与部署 |
+| `main.py`、`app.sh` | 进程入口与启动 |
 | `pack.py` | 打包脚本：把 git 跟踪的文件归档为 `dist/<仓库名>-<版本>.zip`，文件直接位于压缩包根目录，只用标准库与 git，行尾按仓库存储内容写入 |
 | `config.yaml` | 非敏感配置；`server`、`testing`、`nacos` 三段始终取自此文件 |
 | `src/config/settings.py` | 配置加载与校验，`settings()` 进程内缓存一次 |
@@ -36,7 +36,6 @@
     python -m src.database.init_test_db              # 仅对空测试库显式建六张表
     python tests/integration/market_acceptance.py --base-url http://127.0.0.1:8000   # 集成验收，服务运行中执行
     python pack.py [--rev TAG]                       # 把 git 跟踪的文件打包到 dist/
-    docker build -t baize-service:4 .                # 镜像构建
 
 ## 开发规范
 
@@ -76,7 +75,7 @@
 1. 传输为 stateless Streamable HTTP，每次 list/call 读库获取绑定。`Catalog` 只缓存编译结果（键为 name、base_url、route 内容的 SHA-256），不得缓存 endpoint 成员关系或身份信息。
 2. 调用前必须经过 `access.require_binding` 校验当前绑定；撤销绑定后新请求立即拒绝。
 3. `RESERVED = {"user", "authorization", "response_mode"}` 是保留参数名，工具入参与之冲突时剔除或拒绝。
-4. 上游 TLS 默认校验证书（企业 CA 装进宿主或容器信任链）；市场工具超时 30s，白泽 60s；SSE 解析失败、未闭合帧、Dify 错误事件一律显式失败，不要吞掉。
+4. 上游 TLS 默认校验证书（企业 CA 装进宿主机信任链）；市场工具超时 30s，白泽 60s；SSE 解析失败、未闭合帧、Dify 错误事件一律显式失败，不要吞掉。
 5. 应用凭据按用户与应用实时查询（`identity.py`），不得缓存或落库。
 6. 依赖请求头或请求路径的 Provider 必须继承 `providers.RequestScopedProvider`：FastMCP 在启动期调用 `get_tasks()` 枚举组件，直接继承 `Provider` 会在没有请求上下文时列出工具并以无堆栈的告警失败。Provider 的失败由基类用 `logger.exception` 记录后再交给 FastMCP 降级，不要另外吞掉。
 7. 工具上游客户端只能通过 `upstream.upstream_client(base_url, timeout)` 创建：回环地址不走环境代理，其他地址行为不变。访问本机服务的测试客户端（REST、MCP）一律 `trust_env=False`，FastMCP `Client(url)` 默认读取系统与环境代理，要用 `StreamableHttpTransport(url, httpx_client_factory=...)` 传入。
@@ -86,7 +85,7 @@
 1. Python 3.11+ 语法，4 空格缩进，标识符与 docstring 用英文。文件头沿用同目录既有约定：`src/mcp_management` 下保留版权头，其他目录不加。
 2. 公开函数带类型标注，模块级常量大写，新模块提供一行 docstring 说明职责。
 3. 时间统一用 `src/utils/constants.py` 的 `TZ_UTC_8` 与 `time_util.date_format`，不要各处手写时区。
-4. 新依赖必须写入 `requirements.txt`（与现有风格一致的上限/下限），能从企业包源安装，且在 `python:3.12-slim` 中不需要额外系统库；否则同步修改 Dockerfile 并在验证记录中说明。
+4. 新依赖必须写入 `requirements.txt`（与现有风格一致的上限/下限），能从企业包源安装；带 C 扩展的依赖必须在部署主机平台有预编译 wheel，否则在验证记录中说明编译前提。不要引入 Docker、容器编排等部署方式。
 5. 不要引入新的配置源、日志框架、Web 框架或 ORM。
 
 ### Git
@@ -112,7 +111,7 @@
 | 数据库模型、mapper | `tests/test_database_roundtrip.py` 实际执行（一次性 PostgreSQL + `testing.database_roundtrip: true`，用完关闭） |
 | MCP 运行时、OpenAPI 编译、Dify 流 | `tests/test_core.py`、`tests/test_publication.py`；具备 fastmcp 4.2.6 与 httpx2 的环境必须让 `tests/test_fastmcp_live.py` 执行而非跳过 |
 | 日志 | `tests/test_logging.py`；启动后检查 stderr 格式与无敏感信息 |
-| Dockerfile、requirements | `docker build -t baize-service:4 .` 成功，并用该镜像启动一次 |
+| requirements | 新增依赖能从企业包源安装；在部署主机上 `python -c "import <包>"` 成功，`pip check` 无冲突 |
 | config.yaml 结构 | `tests/test_config.py`；README 配置表 |
 
 ### 通过标准

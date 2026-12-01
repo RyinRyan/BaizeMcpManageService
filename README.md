@@ -4,7 +4,7 @@
 
 ## 启动
 
-使用 Python 3.11+（Dockerfile 使用 3.12）及能安装 fastmcp==4.2.6 的包源。在项目根目录执行：
+使用 Python 3.11+ 及能安装 fastmcp==4.2.6 的包源。在项目根目录执行：
 
     python3 -m venv .venv
     . .venv/bin/activate
@@ -14,7 +14,7 @@ config.yaml 只保留监听地址、日志级别和 Nacos 引导参数；数据�
 
     ./app.sh
 
-默认监听 127.0.0.1:8000；容器部署把 server.host 改为 0.0.0.0。打开 /docs 可看管理 API。Docker 环境可执行 docker build -t baize-service:4 .，再使用 docker run -v "$PWD/config.yaml:/app/config.yaml:ro" -p 8000:8000 baize-service:4 启动；挂载的 config.yaml 会覆盖镜像内模板。配置只在进程首次读取时加载一次，修改后重启服务生效。
+默认监听 127.0.0.1:8000；需要供其他机器访问时把 server.host 改为 0.0.0.0。打开 /docs 可看管理 API。服务直接运行在主机上，不使用 Docker。配置只在进程首次读取时加载一次，修改后重启服务生效。
 
 打包发布执行 python pack.py，生成 dist/<仓库名>-<版本>.zip（版本为 git describe，工作区有未提交修改时带 -dirty 后缀）。压缩包只含 git 跟踪的文件及其当前内容，文件直接位于压缩包根目录、不再包一层目录；未跟踪与被忽略的文件（.venv、__pycache__、.env、dist）不会进入；文本文件按仓库存储的行尾写入，在 Windows 上打包也能直接解压到 Linux 运行。--rev <提交或标签> 归档指定版本，-o 指定输出路径，--prefix app/ 按需在包内加一层目录。设计见 [docs/design/pack-script.md](docs/design/pack-script.md)。
 
@@ -24,7 +24,7 @@ config.yaml 只保存非敏感配置，不再读取环境变量；敏感配置�
 
 | config.yaml 配置 | 内容 |
 |---|---|
-| server.host、server.port | 服务监听地址和端口，默认 127.0.0.1:8000；容器中 host 改为 0.0.0.0。 |
+| server.host、server.port | 服务监听地址和端口，默认 127.0.0.1:8000；需要供其他机器访问时 host 改为 0.0.0.0。 |
 | server.log_level | 日志级别，默认 INFO；可选 TRACE、DEBUG、INFO、SUCCESS、WARNING、ERROR、CRITICAL，大小写均可，同时作用于 loguru 与标准 logging。 |
 | nacos.enabled | 设为 true 时从 Nacos 读取 database 与 mcp.baizeagent。 |
 | nacos.server_addresses | Nacos 地址，如 nacos.example.invalid:8848。 |
@@ -58,11 +58,11 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 也可以用一条 database.url 连接串代替 database 下的 host/port/user/password/database。
 
-该 Nacos 无鉴权，不需要 nacos.username、nacos.password。server、testing 与 nacos 段始终取自本地 config.yaml；开启 Nacos 后其中的 database 和 mcp.baizeagent 生效。远程 YAML 为空、YAML 非法或缺少 database、mcp.baizeagent 字段时会直接报错，不会回退到本地值。本地联调可临时关闭 nacos.enabled，并在 config.yaml 增加 database 与 mcp.baizeagent 段，但不要把真实凭据提交到仓库。应用调用凭据仍按用户和应用实时查询。入口应沿用能验证并覆盖身份头的网关。企业 CA 安装到宿主或容器信任链。程序正常启动不自动建表。复用 t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage 六张表。全新空测试库可在 config.yaml 与 Nacos 指好数据库后执行 python -m src.database.init_test_db 显式建表。
+该 Nacos 无鉴权，不需要 nacos.username、nacos.password。server、testing 与 nacos 段始终取自本地 config.yaml；开启 Nacos 后其中的 database 和 mcp.baizeagent 生效。远程 YAML 为空、YAML 非法或缺少 database、mcp.baizeagent 字段时会直接报错，不会回退到本地值。本地联调可临时关闭 nacos.enabled，并在 config.yaml 增加 database 与 mcp.baizeagent 段，但不要把真实凭据提交到仓库。应用调用凭据仍按用户和应用实时查询。入口应沿用能验证并覆盖身份头的网关。企业 CA 安装到宿主机信任链。程序正常启动不自动建表。复用 t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage 六张表。全新空测试库可在 config.yaml 与 Nacos 指好数据库后执行 python -m src.database.init_test_db 显式建表。
 
 ## 日志
 
-进程内所有日志统一由 loguru 写入 stderr，包括 uvicorn 的启动与访问日志，以及 FastMCP、SQLAlchemy、httpx 等经标准 logging 模块写出的记录；FastMCP 与 uvicorn 自带的 handler 会被移除，避免出现不带时间戳的格式。每行形如 `2026-12-01 10:49:30.609 +08:00 | INFO     | src.mcp_management.services.tool_service:import_tools_from_spec:43 - Spec demo parse success.`，依次为时间、级别、来源 logger:函数:行号、消息，异常堆栈紧跟在消息之后且不输出变量值。时间戳固定为 UTC+8（Asia/Shanghai），不随容器时区变化。终端下自动着色，重定向到文件或 docker logs 时为纯文本；写入经由后台队列，不阻塞事件循环。配置入口为 src/utils/common_logger.py 的 setup_logging，业务代码通过 from src.utils.common_logger import logger 取得 logger，占位符使用 {}（不支持 %s），logger.exception 自动附带堆栈。
+进程内所有日志统一由 loguru 写入 stderr，包括 uvicorn 的启动与访问日志，以及 FastMCP、SQLAlchemy、httpx 等经标准 logging 模块写出的记录；FastMCP 与 uvicorn 自带的 handler 会被移除，避免出现不带时间戳的格式。每行形如 `2026-12-01 10:49:30.609 +08:00 | INFO     | src.mcp_management.services.tool_service:import_tools_from_spec:43 - Spec demo parse success.`，依次为时间、级别、来源 logger:函数:行号、消息，异常堆栈紧跟在消息之后且不输出变量值。时间戳固定为 UTC+8（Asia/Shanghai），不随主机时区变化。终端下自动着色，重定向到文件时为纯文本；写入经由后台队列，不阻塞事件循环。配置入口为 src/utils/common_logger.py 的 setup_logging，业务代码通过 from src.utils.common_logger import logger 取得 logger，占位符使用 {}（不支持 %s），logger.exception 自动附带堆栈。
 
 ## 入口与行为
 
