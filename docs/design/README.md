@@ -10,6 +10,7 @@
 | [contract-comparison.md](contract-comparison.md) | 与 br_xingyun_Rel 分支的接口 / 数据库契约比对 | 已完成比对 | bc7de94 | 同上 |
 | [logging-loguru.md](logging-loguru.md) | 日志切换到 loguru，统一格式并加 UTC+8 时间戳 | 已实现，待提交 | 基于 bc7de94 | [../verify/logging-loguru.md](../verify/logging-loguru.md) |
 | [mcp-loopback-proxy.md](mcp-loopback-proxy.md) | MCP 客户端与回环上游的代理处理：集成验收 initialize 失败的根因、请求作用域 Provider、回环上游不走代理 | 已实现，待企业环境补验 | 81b12de | [../verify/mcp-loopback-proxy.md](../verify/mcp-loopback-proxy.md) |
+| [pack-script.md](pack-script.md) | 源码打包脚本 pack.py：只归档 git 跟踪的文件，行尾与打包机无关 | 已实现 | e97634a | [../verify/pack-script.md](../verify/pack-script.md) |
 
 ## 什么时候写
 

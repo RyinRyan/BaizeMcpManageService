@@ -16,6 +16,8 @@ config.yaml 只保留监听地址、日志级别和 Nacos 引导参数；数据�
 
 默认监听 127.0.0.1:8000；容器部署把 server.host 改为 0.0.0.0。打开 /docs 可看管理 API。Docker 环境可执行 docker build -t baize-service:4 .，再使用 docker run -v "$PWD/config.yaml:/app/config.yaml:ro" -p 8000:8000 baize-service:4 启动；挂载的 config.yaml 会覆盖镜像内模板。配置只在进程首次读取时加载一次，修改后重启服务生效。
 
+打包发布执行 python pack.py，生成 dist/<仓库名>-<版本>.zip（版本为 git describe，工作区有未提交修改时带 -dirty 后缀）。压缩包只含 git 跟踪的文件及其当前内容，未跟踪与被忽略的文件（.venv、__pycache__、.env、dist）不会进入；文本文件按仓库存储的行尾写入，在 Windows 上打包也能直接解压到 Linux 运行。--rev <提交或标签> 归档指定版本，-o 指定输出路径。设计见 [docs/design/pack-script.md](docs/design/pack-script.md)。
+
 ## 配置与数据库
 
 config.yaml 只保存非敏感配置，不再读取环境变量；敏感配置统一由 Nacos 下发，不写入仓库。
@@ -82,6 +84,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 ## 源码入口
 
 - main.py、app.sh、src/config/settings.py、src/mcp_runtime/app.py：进程入口、config.yaml 与可选 Nacos 配置加载、两套 MCP 应用、REST 挂载及生命周期。
+- pack.py：把 git 跟踪的文件归档为 dist/<仓库名>-<版本>.zip，仅用标准库与 git。
 - src/utils/common_logger.py：loguru 统一日志出口，拦截标准 logging 并为每行加 UTC+8 时间戳。
 - AGENTS.md、docs/design、docs/verify：开发规范、验证规范，以及需求设计文档与验证文档的归档；改动前先读 AGENTS.md。
 - src/mcp_management：管理 API、请求/响应模型、事务内写入。

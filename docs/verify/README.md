@@ -8,6 +8,7 @@
 |---|---|---|---|---|
 | [logging-loguru.md](logging-loguru.md) | 日志切换到 loguru | 通过；3 项待企业环境补验 | 2026-12-01 | [../design/logging-loguru.md](../design/logging-loguru.md) |
 | [mcp-loopback-proxy.md](mcp-loopback-proxy.md) | MCP 客户端与回环上游的代理处理 | 有条件通过：本机 43 项 `OK`；真实数据库下的三个集成用例待企业环境补验 | 2026-12-01 | [../design/mcp-loopback-proxy.md](../design/mcp-loopback-proxy.md) |
+| [pack-script.md](pack-script.md) | 源码打包脚本 pack.py | 通过：单元测试与真实仓库打包均通过 | 2026-12-01 | [../design/pack-script.md](../design/pack-script.md) |
 
 ## 常驻验证手段
 

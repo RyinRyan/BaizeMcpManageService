@@ -14,6 +14,7 @@
 | 路径 | 内容 |
 |---|---|
 | `main.py`、`app.sh`、`Dockerfile` | 进程入口与部署 |
+| `pack.py` | 打包脚本：把 git 跟踪的文件归档为 `dist/<仓库名>-<版本>.zip`，只用标准库与 git，行尾按仓库存储内容写入 |
 | `config.yaml` | 非敏感配置；`server`、`testing`、`nacos` 三段始终取自此文件 |
 | `src/config/settings.py` | 配置加载与校验，`settings()` 进程内缓存一次 |
 | `src/mcp_management/` | 管理 API：`routers/` → `services/`（`@transactional`）→ `schemas/`（请求/响应模型、全局异常处理） |
@@ -34,6 +35,7 @@
     python -m unittest discover -s tests -v          # 单元与契约测试
     python -m src.database.init_test_db              # 仅对空测试库显式建六张表
     python tests/integration/market_acceptance.py --base-url http://127.0.0.1:8000   # 集成验收，服务运行中执行
+    python pack.py [--rev TAG]                       # 把 git 跟踪的文件打包到 dist/
     docker build -t baize-service:4 .                # 镜像构建
 
 ## 开发规范
@@ -97,7 +99,7 @@
 
 ### 每次改动必做
 
-1. 语法：`python -m compileall -q main.py src tests` 无输出。
+1. 语法：`python -m compileall -q main.py pack.py src tests` 无输出。
 2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`。
 3. 冒烟：能连到数据库与 Nacos 时执行 `python main.py`，访问 `/docs` 返回 200，stderr 中 uvicorn 与业务日志都是 `时间 +08:00 | 级别 | 来源:函数:行号 - 消息` 格式。
 4. 文档：README 的配置表、入口与行为表与实际一致；非平凡改动在 `docs/` 归档设计与验证记录（见下文）。
