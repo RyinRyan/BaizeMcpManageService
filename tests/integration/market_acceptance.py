@@ -23,6 +23,24 @@ def document(name, origin, path):
     }
 
 
+def mcp_client(url):
+    """FastMCP client that ignores proxy settings, like the REST client below.
+
+    The FastMCP default client reads HTTP(S)_PROXY / NO_PROXY and, on Windows, the system proxy.
+    A corporate proxy cannot reach this machine's 127.0.0.1 and answers with an HTTP error, which
+    the MCP client reports as "Server returned an error response" while initializing.
+    """
+    import httpx2
+    from fastmcp import Client
+    from fastmcp.client.transports import StreamableHttpTransport
+
+    def factory(headers=None, auth=None, timeout=None, **kwargs):
+        kwargs.setdefault("timeout", timeout if timeout is not None else httpx2.Timeout(30.0, read=300.0))
+        return httpx2.AsyncClient(headers=headers, auth=auth, trust_env=False, **kwargs)
+
+    return Client(StreamableHttpTransport(url, httpx_client_factory=factory))
+
+
 class Acceptance(unittest.TestCase):
     def setUp(self):
         self.name = "it_" + uuid4().hex[:12]
@@ -43,8 +61,6 @@ class Acceptance(unittest.TestCase):
         self.assertIn(response.status_code, (200, 404), f"Cleanup failed: {path} {response.status_code}")
 
     def test_market_lifecycle(self):
-        from fastmcp import Client
-
         hits = []
 
         class Upstream(BaseHTTPRequestHandler):
@@ -95,7 +111,7 @@ class Acceptance(unittest.TestCase):
 
         mcp = "/market/mcp" + path
         async def inspect_market(bound):
-            async with Client(BASE.rstrip("/") + mcp) as client:
+            async with mcp_client(BASE.rstrip("/") + mcp) as client:
                 names = [item.name for item in await client.list_tools()]
                 self.assertEqual(names, [self.name] if bound else [])
                 if bound:
@@ -143,10 +159,9 @@ class Acceptance(unittest.TestCase):
         self.addCleanup(self.cleanup_resource, path)
         self.assertEqual(result, [name])
         self.api("POST", collection, 409, json=payload)
-        from fastmcp import Client
 
         async def anonymous_catalog():
-            async with Client(BASE + "/baize/mcp") as client:
+            async with mcp_client(BASE + "/baize/mcp") as client:
                 return [tool.name for tool in await client.list_tools()]
         self.assertEqual(asyncio.run(anonymous_catalog()), [])
         self.api("DELETE", path, 200)

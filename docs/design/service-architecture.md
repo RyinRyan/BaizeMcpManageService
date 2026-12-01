@@ -46,15 +46,15 @@
 | 组件 | 实现 | 职责 |
 |---|---|---|
 | root | `FastAPI(lifespan=...)` | 聚合两个 MCP 应用的 lifespan；`install_management` 挂载 `/api_mkt`、`/bz_router`、`/mcp_mkt` 三组路由，注册全局异常处理与分页 |
-| market | `FastMCP("Management", providers=[MarketProvider(Catalog(compile_tool))])`，`http_app(path="/mcp", stateless_http=True)` | 按数据库绑定对外暴露市场工具，挂在 `/market` |
-| baize | `FastMCP("baizeagentMCP", providers=[BaizeProvider()])`，`stateless_http=True` | 按用户订阅对外暴露白泽工具，挂在 `/baize` |
+| market | `FastMCP("Management", providers=[MarketProvider(Catalog(compile_tool))])`，`http_app(path="/mcp", stateless_http=True)` | 按数据库绑定对外暴露市场工具，挂在 `/market`；`MarketProvider` 继承请求作用域的 `RequestScopedProvider`（见 [mcp-loopback-proxy.md](mcp-loopback-proxy.md)） |
+| baize | `FastMCP("baizeagentMCP", providers=[BaizeProvider()])`，`stateless_http=True` | 按用户订阅对外暴露白泽工具，挂在 `/baize`；`BaizeProvider` 同样继承 `RequestScopedProvider` |
 | gateway | ASGI 可调用 | 解析 `/market/mcp/<endpoint>`，查库确认 endpoint 存在（容忍末尾 `/`），把 endpoint 写入 `scope.state` 后转发；不存在返回 404 |
 
 ### 3.3 请求流
 
 市场 MCP：
 
-1. `list_tools`：gateway 查 `t_mcp_server` 得到 server → `MarketProvider._list_tools` 经 `repository.market_rows` 读 `t_mcp_tool` 绑定 → `Catalog.resolve` 按 (name, base_url, route) 的 SHA-256 复用编译结果 → `compile_tool` 用 `FastMCP.from_openapi` 编译并校验发布名一致。
+1. `list_tools`：gateway 查 `t_mcp_server` 得到 server → `MarketProvider._list_tools` 经 `repository.market_rows` 读 `t_mcp_tool` 绑定 → `Catalog.resolve` 按 (name, base_url, route) 的 SHA-256 复用编译结果 → `compile_tool` 用 `FastMCP.from_openapi` 编译并校验发布名一致；上游客户端由 `upstream.upstream_client` 创建，回环地址不走环境代理。
 2. `call_tool`：`Usage.on_call_tool` 先用 `access.require_binding` 校验当前绑定（撤销即拒绝，抛 `ToolError`）→ 记录 `t_mcp_market_usage` → 转发到上游（30s 超时，TLS 默认校验证书）。
 
 白泽 MCP：
@@ -80,6 +80,7 @@
 | 配置 | `config.yaml` + Nacos，远程配置非法直接报错 | 敏感信息不进仓库；避免半配置状态 | Nacos 不可达时启动失败，属预期 |
 | 数据库驱动 | psycopg3（`postgresql+psycopg`） | 与 SQLAlchemy 2.0 配套 | 连接串 scheme 变化，密码不预先编码 |
 | 日志 | loguru 统一出口，见 [logging-loguru.md](logging-loguru.md) | 全进程一种格式、带时间戳 | 新增一个依赖 |
+| 代理 | 回环地址的上游与访问本机服务的测试客户端不经过环境代理；远程上游、Dify、身份服务不变，见 [mcp-loopback-proxy.md](mcp-loopback-proxy.md) | 代理到不了调用方自己的回环地址，经代理只会得到网关错误 | 回环上游不再读取 `SSL_CERT_FILE` 等环境覆盖 |
 
 ## 5. 接口与数据影响
 
@@ -96,6 +97,7 @@
 | 新格式 route 无法回退到旧分支 | 中 | 回退前把新导入记录重导或重写为旧格式；首次演练用测试库副本 |
 | 同一 `app_id`/`tool_name` 历史重复行导致白泽工具报错 | 中 | 灰度前清理重复行 |
 | 非法 `sort_by`/`sort_order` 返回 500 | 低 | 契约比对建议让 `HTTPException` 透传或恢复宽松排序，待决策 |
+| 开发机或宿主配置了系统/环境代理 | 中 | 回环地址已绕过；Dify 与身份服务为非回环地址，联调出现同类错误时为服务进程设置 `NO_PROXY`，见 [mcp-loopback-proxy.md](mcp-loopback-proxy.md) |
 | 读库开销 | 低 | 灰度前估算 list/call 流量下的读库成本 |
 
 ## 7. 验证要求
@@ -113,3 +115,4 @@
 | 日期 | 内容 | 提交 |
 |---|---|---|
 | 2026-12-01 | 回溯整理成文，固定既有设计决策 | 待提交（基线 bc7de94） |
+| 2026-12-01 | Provider 改为请求作用域基类、回环上游不走代理，详见 mcp-loopback-proxy | 待提交（基线 81b12de） |

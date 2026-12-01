@@ -3,6 +3,7 @@ import unittest
 from src.mcp_runtime.catalog import Catalog
 from src.mcp_runtime.dify import consume
 from src.mcp_runtime.model import spec_for
+from src.mcp_runtime.upstream import is_loopback
 
 
 def route():
@@ -54,6 +55,17 @@ class CoreTests(unittest.IsolatedAsyncioTestCase):
         value = dict(route(), method="POST", request_body={"content_schema": {"type": "object"}, "mime_type": "application/json"})
         result = spec_for("create", value)["paths"]["/orders/{id}"]["post"]
         self.assertIn("application/json", result["requestBody"]["content"])
+
+    def test_loopback_detection(self):
+        for url in ["http://127.0.0.1:8000", "http://127.0.0.2", "http://[::1]:8000/api",
+                    "https://localhost", "http://LocalHost:8000", "http://api.localhost/v1"]:
+            with self.subTest(url=url):
+                self.assertTrue(is_loopback(url))
+        for url in ["https://orders.example", "http://10.0.0.1:8000", "http://localhost.example.com",
+                    "http://127.0.0.1.example.com", "http://[::ffff:10.0.0.1]", "http://192.168.1.1",
+                    "orders.example", ""]:
+            with self.subTest(url=url):
+                self.assertFalse(is_loopback(url))
 
     async def test_reload(self):
         async def compile_tool(name, base, definition):

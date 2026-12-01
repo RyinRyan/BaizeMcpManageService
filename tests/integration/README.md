@@ -19,6 +19,8 @@
 | test_invalid_requests | 错误 OpenAPI 版本和非法工具 UUID 返回 422。创建服务引用不存在的工具 UUID 返回 400。 |
 | test_baize_registration | POST /bz_router/tool 注册工作流，重复注册返回 409。匿名访问 /baize/mcp 没有可见工具。DELETE 按 app_id 注销，再次注销返回 404。 |
 
-只重跑某条流程可在命令末尾添加 Acceptance.test_market_lifecycle、Acceptance.test_invalid_requests 或 Acceptance.test_baize_registration。脚本逐步打印方法、路径、HTTP 状态。全部成功以 unittest 的 OK 和进程退出码 0 为准。遇到 500 时对照服务窗口同一请求的异常；如果仅 MCP 回调失败，检查服务与脚本是否处在同一网络命名空间，以及本机代理是否绕过回环地址。
+只重跑某条流程可在命令末尾添加 Acceptance.test_market_lifecycle、Acceptance.test_invalid_requests 或 Acceptance.test_baize_registration。脚本逐步打印方法、路径、HTTP 状态。全部成功以 unittest 的 OK 和进程退出码 0 为准。遇到 500 时对照服务窗口同一请求的异常。
+
+脚本访问本机服务的 REST 与 MCP 客户端均忽略 HTTP(S)_PROXY、NO_PROXY 和 Windows 系统代理，服务调用回环地址的工具上游同样不经过代理，因此在配置了公司代理的开发机上也能直接运行。如果 MCP 阶段报 Server returned an error response 且服务窗口没有对应的 POST /baize/mcp 或 POST /market/mcp/... 访问记录，说明请求没有到达服务，先检查脚本与服务的 base-url、端口是否一致；Dify、身份服务等非回环地址仍按环境代理处理，联调失败时为服务进程设置 NO_PROXY。
 
 白泽真实 Dify 调用需要另行联调。使用已订阅测试应用的测试用户，携带 x-user-id 和 x-app-id 连接 /baize/mcp，核对 list_tools 含预期工具，再用测试输入执行 call_tool。chat-messages 检查回答，workflows/run 检查工作流输出。这一步会执行真实应用，由所配身份服务和 Dify 环境决定结果。

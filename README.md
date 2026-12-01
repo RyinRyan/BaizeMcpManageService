@@ -73,6 +73,8 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 | /market/mcp/<endpoint> | 按数据库服务绑定发现及调用工具。例：数据库 endpoint 为 /orders，MCP 地址为 /market/mcp/orders。 |
 | /baize/mcp | 按订阅暴露白泽工具，执行时重新校验订阅、取凭据并处理 Dify 流。 |
 
+工具上游为回环地址（127.0.0.0/8、localhost、::1）时不经过 HTTP(S)_PROXY、NO_PROXY 或 Windows 系统代理，其他上游、Dify 与身份服务仍按运行环境的代理设置处理；联调时若这类非回环调用被代理拦截，为服务进程设置 NO_PROXY。设计见 [docs/design/mcp-loopback-proxy.md](docs/design/mcp-loopback-proxy.md)。
+
 管理写入在事务内完成。市场运行时按请求读入口绑定，编译结果按名称、上游地址和路由内容缓存。撤销绑定后，新请求的直接调用仍需重新通过绑定检查。此实现采用读库方案，未引入发布版本表或消息总线。跨副本可见性取决于数据库的一致性；灰度前需估算 list/call 流量下的读库开销。
 
 新导入的市场工具把单 operation 的规范存入原 route JSON 列，标记 format=openapi-v1；运行时兼读受支持的旧 route 片段。缺少响应定义、存在悬空引用或无法恢复请求体时显式失败。旧 2.x 程序无法保证读取新格式；首次演练使用测试库副本，回退时同时考虑新写入的工具记录。白泽新注册按 chatflow/workflow 生成请求契约；历史 tool_openapi 用库内原规范恢复。原客户端的特殊字段、分页过滤及异常语义应使用企业样本对照验证。
@@ -86,12 +88,15 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 - src/database：与原表对应的 SQLAlchemy 模型及 mapper。
 - src/mcp_runtime/importer.py、model.py：OpenAPI 编译与旧记录还原。
 - src/mcp_runtime/repository.py、catalog.py、access.py：读取有效绑定、缓存编译结果、调用前校验。
+- src/mcp_runtime/providers.py、upstream.py：请求作用域 Provider 基类（启动期不枚举、失败记录完整堆栈），工具上游客户端（回环地址不走代理）。
 - src/mcp_runtime/baize_schema.py、identity.py、dify.py：白泽工具定义、订阅与凭据、SSE 终态处理。
 
 ## 验证
 
     python -m unittest discover -s tests -v
 
-无需企业配置即可运行核心和静态契约测试；配置缺失或占位值只会在实际连接时失败。具备 FastMCP 4.2.6 与 httpx2 时，test_fastmcp_live 会使用真实 MCP 客户端和模拟 HTTP 上游。test_database_roundtrip 默认跳过；把 config.yaml 的 database 指向一次性 PostgreSQL 测试库，并把 testing.database_roundtrip 设为 true 后，该测试会显式建表，启动统一服务与本地模拟上游，依次执行 REST 发布、绑定、MCP 发现和调用、撤销绑定、直接调用被拒，并检查上游收到的请求次数。不要在正式库上开启该开关。
+无需企业配置即可运行核心和静态契约测试；配置缺失或占位值只会在实际连接时失败。具备 FastMCP 4.2.6 与 httpx2 时，test_fastmcp_live 会使用真实 MCP 客户端和模拟 HTTP 上游，并在一个拦截回环请求的假代理下启动两套 MCP 应用，验证 initialize、list_tools、call_tool 不受代理影响。test_database_roundtrip 默认跳过；把 config.yaml 的 database 指向一次性 PostgreSQL 测试库，并把 testing.database_roundtrip 设为 true 后，该测试会显式建表，启动统一服务与本地模拟上游，依次执行 REST 发布、绑定、MCP 发现和调用、撤销绑定、直接调用被拒，并检查上游收到的请求次数。不要在正式库上开启该开关。
 
 交付环境检查结果：本机执行 python -m unittest discover -s tests -v 为 27 项通过、1 项跳过（test_database_roundtrip 需显式开启），Nacos 配置加载已用模拟响应验证。已检查压缩包本地导入路径和 Python 语法。企业包源安装、ASGI 宿主启动、实际 Nacos 连接、实际数据兼容性和 Dify 端到端尚待联调。
+
+2026-12-01 代理处理改动（docs/design/mcp-loopback-proxy.md）后，在 fastmcp 4.2.6 + httpx2 环境为 43 项通过、1 项跳过；连接真实数据库的三个集成用例需在配置了系统代理的企业机器上补验，见 [docs/verify/mcp-loopback-proxy.md](docs/verify/mcp-loopback-proxy.md)。验收脚本访问本机服务的 REST 与 MCP 客户端均忽略代理设置。

@@ -51,12 +51,24 @@ def live_service(app):
             worker.join(timeout=10)
 
 
+def mcp_client(url):
+    """FastMCP client that ignores proxy settings, like tests/integration/market_acceptance.py."""
+    import httpx2
+    from fastmcp import Client
+    from fastmcp.client.transports import StreamableHttpTransport
+
+    def factory(headers=None, auth=None, timeout=None, **kwargs):
+        kwargs.setdefault("timeout", timeout if timeout is not None else httpx2.Timeout(30.0, read=300.0))
+        return httpx2.AsyncClient(headers=headers, auth=auth, trust_env=False, **kwargs)
+
+    return Client(StreamableHttpTransport(url, httpx_client_factory=factory))
+
+
 @unittest.skipUnless(roundtrip_ready(),
                      "requires testing.database_roundtrip: true in config.yaml and a reachable disposable database")
 class DatabaseRoundtrip(unittest.TestCase):
     def test_publish_bind_discover_revoke(self):
         import httpx
-        from fastmcp import Client
         from src.mcp_runtime.app import create_app
         from src.database.conn import engine
         from src.database.table.baize_table import Base as BaizeBase
@@ -88,7 +100,7 @@ class DatabaseRoundtrip(unittest.TestCase):
                                   "responses": {"200": {"description": "OK","content":{"application/json":{"schema":{"type":"object"}}}}}}}}}
 
                 async def discover_call(visible):
-                    async with Client(mcp_url) as client:
+                    async with mcp_client(mcp_url) as client:
                         names = [tool.name for tool in await client.list_tools()]
                         if visible:
                             self.assertIn(name, names)
@@ -100,7 +112,7 @@ class DatabaseRoundtrip(unittest.TestCase):
                             with self.assertRaises((ToolError, McpError)):
                                 await client.call_tool(name, {})
 
-                with httpx.Client(base_url=base, headers={"x-user-id": "roundtrip"}) as rest:
+                with httpx.Client(base_url=base, headers={"x-user-id": "roundtrip"}, trust_env=False) as rest:
                     res = rest.post("/api_mkt/tool", json=spec)
                     self.assertEqual(res.status_code, 201, res.text)
                     tool_id = res.json()["data"][0]["id"]

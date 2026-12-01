@@ -18,7 +18,7 @@
 | `src/config/settings.py` | 配置加载与校验，`settings()` 进程内缓存一次 |
 | `src/mcp_management/` | 管理 API：`routers/` → `services/`（`@transactional`）→ `schemas/`（请求/响应模型、全局异常处理） |
 | `src/database/` | `table/` SQLAlchemy 模型、`mapper/` 查询与写入、`conn.py` 引擎与会话、`init_test_db.py` 显式建表 |
-| `src/mcp_runtime/` | 市场 MCP（`/market/mcp/<endpoint>`）与白泽 MCP（`/baize/mcp`）：绑定读取、编译缓存、调用前校验、Dify 流处理 |
+| `src/mcp_runtime/` | 市场 MCP（`/market/mcp/<endpoint>`）与白泽 MCP（`/baize/mcp`）：绑定读取、编译缓存、调用前校验、Dify 流处理；`providers.py` 请求作用域 Provider 基类，`upstream.py` 工具上游客户端 |
 | `src/utils/` | `common_logger.py`（loguru）、`decorators.py`（事务）、`constants.py`（`TZ_UTC_8`）、`time_util.py` |
 | `tests/` | unittest 用例；`tests/integration/` 为针对运行中服务的验收脚本 |
 | `docs/design/` | 需求与设计文档 |
@@ -76,6 +76,8 @@
 3. `RESERVED = {"user", "authorization", "response_mode"}` 是保留参数名，工具入参与之冲突时剔除或拒绝。
 4. 上游 TLS 默认校验证书（企业 CA 装进宿主或容器信任链）；市场工具超时 30s，白泽 60s；SSE 解析失败、未闭合帧、Dify 错误事件一律显式失败，不要吞掉。
 5. 应用凭据按用户与应用实时查询（`identity.py`），不得缓存或落库。
+6. 依赖请求头或请求路径的 Provider 必须继承 `providers.RequestScopedProvider`：FastMCP 在启动期调用 `get_tasks()` 枚举组件，直接继承 `Provider` 会在没有请求上下文时列出工具并以无堆栈的告警失败。Provider 的失败由基类用 `logger.exception` 记录后再交给 FastMCP 降级，不要另外吞掉。
+7. 工具上游客户端只能通过 `upstream.upstream_client(base_url, timeout)` 创建：回环地址不走环境代理，其他地址行为不变。访问本机服务的测试客户端（REST、MCP）一律 `trust_env=False`，FastMCP `Client(url)` 默认读取系统与环境代理，要用 `StreamableHttpTransport(url, httpx_client_factory=...)` 传入。
 
 ### 代码风格与依赖
 

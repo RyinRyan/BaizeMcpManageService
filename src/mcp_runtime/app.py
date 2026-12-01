@@ -6,11 +6,9 @@ import json
 from typing import Any
 
 import httpx
-import httpx2
 from fastapi import FastAPI
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_context, get_http_request
-from fastmcp.server.providers import Provider
 from fastmcp.server.middleware import Middleware
 from fastmcp.tools import Tool, ToolResult
 from jsonschema import validate
@@ -23,6 +21,8 @@ from fastmcp.exceptions import ToolError
 from .dify import consume
 from .model import check_refs, spec_for
 from .identity import app_key as query_app_key, subscribed as query_subscribe_list
+from .providers import RequestScopedProvider
+from .upstream import upstream_client
 from src.config.settings import required
 from src.utils.common_logger import logger
 
@@ -83,7 +83,7 @@ class Usage(Middleware):
         return await call_next(context)
 
 
-class MarketProvider(Provider):
+class MarketProvider(RequestScopedProvider):
     def __init__(self, catalog):
         super().__init__()
         self.catalog = catalog
@@ -122,7 +122,7 @@ class DifyTool(Tool):
         return ToolResult(content=result)
 
 
-class BaizeProvider(Provider):
+class BaizeProvider(RequestScopedProvider):
     async def _list_tools(self):
         user, app = identity()
         if not user or not app:
@@ -164,7 +164,7 @@ def create_app():
     async def compile_tool(name, base_url, route):
         spec = route["document"] if route.get("format") == "openapi-v1" else spec_for(name, route)
         if base_url not in clients:
-            clients[base_url] = await stack.enter_async_context(httpx2.AsyncClient(base_url=base_url, timeout=30))
+            clients[base_url] = await stack.enter_async_context(upstream_client(base_url, 30))
         server = FastMCP.from_openapi(openapi_spec=spec, client=clients[base_url], mcp_names={name: name})
         tools = await server.list_tools()
         if len(tools) != 1 or tools[0].name != name:
