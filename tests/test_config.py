@@ -16,6 +16,23 @@ def local_config():
 
 
 class ConfigTests(unittest.TestCase):
+    def test_managed_header_secrets_from_nacos_and_validation(self):
+        config = local_config()
+        config["nacos"] = {"enabled": True, "server_addresses": "n", "data_id": "service"}
+        payload = """database: {url: 'postgresql+psycopg://remote'}
+mcp:
+  baizeagent: {url: u, subscribed: s, apiKey: k}
+  tool_secrets:
+    hw.key:
+      value: secret
+      allowed_authors: [alice]
+      allowed_targets: ['https://example.com/users']
+"""
+        result = load_settings(config, Mock(return_value=payload))
+        self.assertEqual(result["mcp"]["tool_secrets"]["hw.key"]["value"], "secret")
+        with self.assertRaisesRegex(ValueError, "allowed_authors"):
+            load_settings(config, Mock(return_value=payload.replace("[alice]", "alice")))
+
     def test_local_file_values(self):
         fetch = Mock()
         result = load_settings(local_config(), fetch)

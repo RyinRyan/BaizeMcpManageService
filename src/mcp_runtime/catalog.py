@@ -15,15 +15,18 @@ class Catalog:
     async def resolve(self, rows):
         tools = []
         seen = set()
-        for name, base_url, route in rows:
+        for row in rows:
+            name, base_url, route = row[:3]
+            author = row[3] if len(row) > 3 else None
             if name in seen:
                 raise ValueError(f"ambiguous tool {name}")
             seen.add(name)
-            payload = json.dumps([name, base_url, route], sort_keys=True).encode()
+            payload = json.dumps([name, base_url, route, author], sort_keys=True).encode()
             key = hashlib.sha256(payload).digest()
             async with self.lock:
                 if key not in self.cache:
-                    self.cache[key] = await self.compile_tool(name, base_url, route)
+                    self.cache[key] = await (self.compile_tool(name, base_url, route, author) if len(row) > 3
+                                             else self.compile_tool(name, base_url, route))
                 self.cache.move_to_end(key)
                 tools.append(self.cache[key])
                 if len(self.cache) > self.limit:

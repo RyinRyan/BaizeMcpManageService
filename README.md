@@ -105,3 +105,30 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 交付环境检查结果：本机执行 python -m unittest discover -s tests -v 为 27 项通过、1 项跳过（test_database_roundtrip 需显式开启），Nacos 配置加载已用模拟响应验证。已检查压缩包本地导入路径和 Python 语法。企业包源安装、ASGI 宿主启动、实际 Nacos 连接、实际数据兼容性和 Dify 端到端尚待联调。
 
 2026-12-01 代理处理改动（docs/design/mcp-loopback-proxy.md）后，在 fastmcp 4.2.6 + httpx2 环境为 43 项通过、1 项跳过；连接真实数据库的三个集成用例需在配置了系统代理的企业机器上补验，见 [docs/verify/mcp-loopback-proxy.md](docs/verify/mcp-loopback-proxy.md)。验收脚本访问本机服务的 REST 与 MCP 客户端均忽略代理设置。
+
+## 工具托管 Header
+
+OpenAPI 的 Header 参数可通过 `x-baize-managed-value: "${secret:hw.key}"` 引用平台配置。只能引用整个 Header 值；该参数不会暴露给 MCP 调用方，调用方传入同名字段会被拒绝。例如：
+
+```yaml
+parameters:
+  - name: x-hw-key
+    in: header
+    required: true
+    schema: {type: string}
+    x-baize-managed-value: "${secret:hw.key}"
+```
+
+在 Nacos 配置中的 `mcp` 段配置（关闭 Nacos 时为本地 `config.yaml`）：
+
+```yaml
+mcp:
+  baizeagent: {url: "已有地址", subscribed: "已有地址", apiKey: "已有地址"}
+  tool_secrets:
+    hw.key:
+      value: "实际凭据"
+      allowed_authors: ["alice"]
+      allowed_targets: ["https://api.example.com/users"]
+```
+
+`allowed_authors` 使用工具作者的用户 ID；`allowed_targets` 精确匹配 server URL 与 OpenAPI 操作路径拼接，路径变量保留 `{name}`。只允许 HTTPS，调用时校验服务端证书。配置在启动时加载，修改后重启生效。Nacos 目前保存明文，须限制访问权限，真实凭据不得提交 Git。缺失配置或授权失败时不发送上游请求。设计见 [托管 Header 设计](docs/design/managed-headers.md)。

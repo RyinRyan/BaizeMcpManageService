@@ -23,7 +23,11 @@ from .model import check_refs, spec_for
 from .identity import app_key as query_app_key, subscribed as query_subscribe_list
 from .providers import RequestScopedProvider
 from .upstream import upstream_client
-from src.config.settings import required
+from .managed_headers import public_spec
+from src.config.settings import required, settings
+from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
+from urllib.parse import urlsplit
 from src.utils.common_logger import logger
 
 RESERVED = {"user", "authorization", "response_mode"}
@@ -91,6 +95,37 @@ class MarketProvider(RequestScopedProvider):
     async def _list_tools(self):
         rows = await asyncio.to_thread(repository.market_rows, get_http_request().state.endpoint)
         return await self.catalog.resolve(rows or [])
+
+
+class ManagedHeaderTool(Tool):
+    """Build an isolated upstream client per call, with server-owned headers."""
+    base_url: SkipJsonSchema[str] = Field(exclude=True)
+    upstream_path: SkipJsonSchema[str] = Field(exclude=True)
+    author: SkipJsonSchema[str] = Field(exclude=True)
+    spec: SkipJsonSchema[dict] = Field(exclude=True)
+    references: SkipJsonSchema[dict] = Field(exclude=True)
+
+    async def run(self, arguments: dict[str, Any]) -> ToolResult:
+        protected = {name.lower().replace("-", "_") for name in self.references}
+        if any(name.lower().replace("-", "_") in protected for name in arguments):
+            raise ToolError("Managed header cannot be supplied by caller")
+        target = self.base_url.rstrip("/") + "/" + self.upstream_path.lstrip("/")
+        if urlsplit(self.base_url).scheme.lower() != "https":
+            raise ToolError("Managed headers require HTTPS")
+        headers = {}
+        secrets = settings()["mcp"]["tool_secrets"]
+        for header, reference in self.references.items():
+            entry = secrets.get(reference)
+            if not entry or self.author not in entry["allowed_authors"] or target not in entry["allowed_targets"]:
+                raise ToolError("Managed header configuration unavailable or unauthorized")
+            headers[header] = entry["value"]
+        async with upstream_client(self.base_url, 30) as client:
+            client.headers.update(headers)
+            server = FastMCP.from_openapi(openapi_spec=self.spec, client=client, mcp_names={self.name: self.name})
+            tools = await server.list_tools()
+            if len(tools) != 1 or tools[0].name != self.name:
+                raise ToolError("Managed tool compilation failed")
+            return await tools[0].run(arguments)
 
 
 class DifyTool(Tool):
@@ -161,14 +196,19 @@ def create_app():
     stack = AsyncExitStack()
     clients = {}
 
-    async def compile_tool(name, base_url, route):
+    async def compile_tool(name, base_url, route, author=None):
         spec = route["document"] if route.get("format") == "openapi-v1" else spec_for(name, route)
+        spec, managed = public_spec(spec)
         if base_url not in clients:
             clients[base_url] = await stack.enter_async_context(upstream_client(base_url, 30))
         server = FastMCP.from_openapi(openapi_spec=spec, client=clients[base_url], mcp_names={name: name})
         tools = await server.list_tools()
         if len(tools) != 1 or tools[0].name != name:
             raise ValueError(f"published name mismatch: {name}")
+        if managed:
+            return ManagedHeaderTool(name=name, description=tools[0].description, parameters=tools[0].parameters,
+                                     output_schema=tools[0].output_schema, base_url=base_url,
+                                     upstream_path=route["path"], author=author or "", spec=spec, references=managed)
         return tools[0]
 
     market = FastMCP("Management", providers=[MarketProvider(Catalog(compile_tool))])

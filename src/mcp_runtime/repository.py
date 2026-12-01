@@ -10,7 +10,7 @@ def market_rows(endpoint):
         server = search_server_by_endpoint(db, endpoint)
         if server is None:
             return None
-        return [(tool.name, tool.base_url, tool.route) for tool in get_tools_by_server(db, server.id)]
+        return [(tool.name, tool.base_url, tool.route, tool.author) for tool in get_tools_by_server(db, server.id)]
 
 
 def baize_rows():

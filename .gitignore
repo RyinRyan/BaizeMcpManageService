@@ -35,3 +35,5 @@ Desktop.ini
 build/
 dist/
 *.egg-info/
+config/application.local.yaml
+.venv-fastmcp4/

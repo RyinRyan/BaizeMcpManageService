@@ -43,7 +43,28 @@ def load_settings(config, fetch=fetch_config):
     document = _remote_document(nacos, fetch) if _nacos_enabled(nacos) else config
     return {"server": _server(config.get("server")),
             "database": _database(document),
-            "mcp": {"baizeagent": _baizeagent(document)}}
+            "mcp": {"baizeagent": _baizeagent(document), "tool_secrets": _tool_secrets(document)}}
+
+
+def _tool_secrets(document):
+    mcp = document.get("mcp")
+    section = mcp.get("tool_secrets", {}) if isinstance(mcp, Mapping) else {}
+    if not isinstance(section, Mapping):
+        raise ValueError("mcp.tool_secrets must be a mapping")
+    result = {}
+    for name, entry in section.items():
+        label = f"mcp.tool_secrets.{name}"
+        if not isinstance(name, str) or not isinstance(entry, Mapping):
+            raise ValueError("mcp.tool_secrets entries must be named mappings")
+        value = entry.get("value")
+        if not isinstance(value, str) or not value or "\r" in value or "\n" in value:
+            raise ValueError(f"{label}.value must be a non-empty header value")
+        for key in ("allowed_authors", "allowed_targets"):
+            if not isinstance(entry.get(key), list) or not all(isinstance(v, str) and v for v in entry[key]):
+                raise ValueError(f"{label}.{key} must be a list of strings")
+        result[name] = {"value": value, "allowed_authors": list(entry["allowed_authors"]),
+                        "allowed_targets": list(entry["allowed_targets"])}
+    return result
 
 
 def _nacos_enabled(nacos):

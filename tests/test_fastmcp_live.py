@@ -266,6 +266,48 @@ class LiveHttpTests(unittest.TestCase):
         self.assertEqual(self.upstream_hits, [path])
         self.assertEqual(FakeProxy.hits, [])
 
+    def test_managed_header_through_market_endpoint(self):
+        import httpx2
+        from src.mcp_runtime import app as app_module, repository
+        from src.mcp_runtime.importer import operations
+
+        origin = "https://upstream.example"
+        spec = {"openapi": "3.0.3", "info": {"title": "fixture", "version": "1"},
+                "servers": [{"url": origin}], "paths": {"/users": {"get": {
+                    "operationId": "managed_users", "parameters": [
+                        {"name": "x-hw-key", "in": "header", "required": True,
+                         "schema": {"type": "string"}, "x-baize-managed-value": "${secret:hw.key}"},
+                        {"name": "q", "in": "query", "schema": {"type": "string"}}],
+                    "responses": {"200": {"description": "OK"}}}}}}
+        name, route = next(iter(operations(spec)))
+        self.bindings["/managed"] = [(name, origin, route, "alice")]
+        hits = []
+
+        async def upstream(request):
+            hits.append(request)
+            return httpx2.Response(200, text="ok")
+
+        def upstream_client(base, timeout):
+            return httpx2.AsyncClient(base_url=base, transport=httpx2.MockTransport(upstream))
+
+        secrets = {"mcp": {"tool_secrets": {"hw.key": {"value": "private", "allowed_authors": ["alice"],
+                            "allowed_targets": [origin + "/users"]}}}}
+        with patch.object(repository, "market_rows", lambda endpoint: self.bindings.get(endpoint)), \
+                patch.object(app_module, "record_usage", lambda *args: None), \
+                patch.object(app_module, "upstream_client", upstream_client), \
+                patch.object(app_module, "settings", return_value=secrets), \
+                live_service(app_module.create_app()) as base:
+            async def exercise():
+                async with mcp_client(base + "/market/mcp/managed") as client:
+                    tools = await client.list_tools()
+                    self.assertEqual(set(tools[0].input_schema["properties"]), {"q"})
+                    await client.call_tool(name, {"q": "hello"})
+                    with self.assertRaises(Exception):
+                        await client.call_tool(name, {"x-hw-key": "forged"})
+            asyncio.run(exercise())
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0].headers["x-hw-key"], "private")
+
 
 if __name__ == "__main__":
     unittest.main()

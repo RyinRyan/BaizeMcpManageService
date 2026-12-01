@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from .model import check_refs
+from .managed_headers import public_spec
 
 METHODS = {"get", "put", "post", "delete", "patch", "head", "options", "trace"}
 
@@ -51,7 +52,8 @@ async def compile_import(spec):
     result = []
     async with httpx2.AsyncClient(base_url=base, timeout=30) as client:
         for name, route in definitions:
-            server = FastMCP.from_openapi(openapi_spec=route["document"], client=client, mcp_names={name: name})
+            public, _ = public_spec(route["document"])
+            server = FastMCP.from_openapi(openapi_spec=public, client=client, mcp_names={name: name})
             tools = await server.list_tools()
             if len(tools) != 1 or tools[0].name != name:
                 raise ValueError(f"Published name cannot be preserved: {name}")
