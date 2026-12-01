@@ -18,7 +18,7 @@ config.yaml 只保留监听地址、日志级别和 Nacos 引导参数；数据�
 
 默认监听 127.0.0.1:8000；需要供其他机器访问时把 server.host 改为 0.0.0.0。打开 /docs 可看管理 API。服务直接运行在主机上，不使用 Docker。配置只在进程首次读取时加载一次，修改后重启服务生效。
 
-打包发布执行 python pack.py，生成 dist/<仓库名>-<版本>.zip（版本为 git describe，工作区有未提交修改时带 -dirty 后缀）。压缩包只含 git 跟踪的文件及其当前内容，文件直接位于压缩包根目录、不再包一层目录；未跟踪与被忽略的文件（.venv、__pycache__、.env、dist）不会进入；文本文件按仓库存储的行尾写入，在 Windows 上打包也能直接解压到 Linux 运行。--rev <提交或标签> 归档指定版本，-o 指定输出路径，--prefix app/ 按需在包内加一层目录。设计见 [docs/design/pack-script.md](docs/design/pack-script.md)。
+打包发布执行 python pack.py，生成 dist/<仓库名>-<时间戳>.zip（时间戳为北京时间 YYYYMMDDHHMMSS；同一秒重复打包会覆盖同名文件，Git 版本与修订信息在打包报告中显示）。压缩包只含 git 跟踪的文件及其当前内容，文件直接位于压缩包根目录、不再包一层目录；未跟踪与被忽略的文件（.venv、__pycache__、.env、dist）不会进入；文本文件按仓库存储的行尾写入，在 Windows 上打包也能直接解压到 Linux 运行。--rev <提交或标签> 归档指定版本，-o 指定输出路径，--prefix app/ 按需在包内加一层目录。设计见 [docs/design/pack-script.md](docs/design/pack-script.md)。
 
 ## 配置与数据库
 

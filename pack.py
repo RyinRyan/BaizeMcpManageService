@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
@@ -74,7 +75,7 @@ def version(root, commit, dirty):
 def pack(output=None, prefix=None, rev=None, root=ROOT):
     """Write the archive and describe it in a ``Package``.
 
-    ``output`` defaults to ``dist/<repository>-<version>.zip``; a relative path is taken from the
+    ``output`` defaults to ``dist/<repository>-<timestamp>.zip``; a relative path is taken from the
     repository root. Files sit at the archive root unless ``prefix`` names a folder to put them in.
     """
     root = Path(root).resolve()
@@ -82,7 +83,8 @@ def pack(output=None, prefix=None, rev=None, root=ROOT):
     label = version(root, base, dirty)
     name = UNSAFE.sub("-", root.name)
     if output is None:
-        output = root / "dist" / f"{name}-{label}.zip"
+        timestamp = datetime.now(timezone(timedelta(hours=8))).strftime("%Y%m%d%H%M%S")
+        output = root / "dist" / f"{name}-{timestamp}.zip"
     output = Path(output)
     output = output if output.is_absolute() else root / output
     prefix = prefix or ""
@@ -121,7 +123,7 @@ def report(package, left_out=()):
 def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-o", "--output", help="zip file to write; a relative path is taken from the repository root "
-                                                "(default: dist/<repository>-<version>.zip)")
+                                                "(default: dist/<repository>-<timestamp>.zip)")
     parser.add_argument("--prefix", help="optional folder to put the files in inside the archive, e.g. --prefix=app/ "
                                          "(default: files sit at the archive root)")
     parser.add_argument("--rev", help="archive this commit or tag instead of the tracked working tree")

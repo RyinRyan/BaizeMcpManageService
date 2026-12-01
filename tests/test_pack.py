@@ -89,7 +89,8 @@ class PackTests(unittest.TestCase):
         package = pack.pack(root=self.repo)
         self.assertTrue(package.dirty)
         self.assertEqual(package.label, "v1.0-dirty")
-        self.assertEqual(package.output, self.repo.resolve() / "dist" / "demo-repo-v1.0-dirty.zip")
+        self.assertEqual(package.output.parent, self.repo.resolve() / "dist")
+        self.assertRegex(package.output.name, r"^demo-repo-\d{14}\.zip$")
         prefix, names = entries(package.output)
         self.assertEqual(prefix, "")                       # the code itself, no enclosing folder
         self.assertIn(".gitignore", names)
@@ -118,7 +119,7 @@ class PackTests(unittest.TestCase):
         self.change_working_tree()
         package = pack.pack(rev="v1.0", root=self.repo)
         self.assertEqual((package.label, package.dirty), ("v1.0", False))
-        self.assertEqual(package.output.name, "demo-repo-v1.0.zip")
+        self.assertRegex(package.output.name, r"^demo-repo-\d{14}\.zip$")
         self.assertEqual(content(package.output, "src/main.py"), b"VALUE = 1\n")
         self.assertIn("old.txt", entries(package.output)[1])
         self.assertNotIn("new.txt", entries(package.output)[1])
