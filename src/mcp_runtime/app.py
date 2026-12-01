@@ -108,7 +108,7 @@ class DifyTool(Tool):
         key = await asyncio.to_thread(query_app_key, self.app_id, user, app)
         if not key:
             raise ValueError("application credential unavailable")
-        url = required("BAIZE_DIFY_URL").rstrip("/") + self.upstream_path
+        url = required("mcp", "baizeagent", "url").rstrip("/") + self.upstream_path
         ctx = get_context()
 
         async def notify(item):

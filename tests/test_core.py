@@ -31,6 +31,25 @@ class CoreTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "unresolved"):
             spec_for("get_order", value)
 
+    def test_legacy_route(self):
+        legacy = {
+            "path": "/orders", "method": "POST", "operation_id": "create_order",
+            "summary": "Create", "description": None, "tags": [],
+            "parameters": [{"name": "q", "location": "query", "required": False,
+                            "schema": {"type": "string"}, "explode": None, "style": None}],
+            "request_body": {"required": True, "description": None,
+                             "content_schema": {"application/json": {"type": "object"}}},
+            "responses": {"200": {"description": "OK", "content_schema": {
+                "application/json": {"type": "object", "properties": {"id": {"type": "string"}}}}}},
+            "schema_definitions": {}, "extensions": {}, "openapi_version": "3.0.3",
+        }
+        op = spec_for("create_order", legacy)["paths"]["/orders"]["post"]
+        self.assertEqual(op["parameters"][0]["in"], "query")
+        self.assertEqual(op["requestBody"]["content"]["application/json"]["schema"], {"type": "object"})
+        self.assertEqual(op["responses"]["200"]["content"]["application/json"]["schema"]["properties"],
+                         {"id": {"type": "string"}})
+        self.assertNotIn("content_schema", op["responses"]["200"])
+
     def test_body(self):
         value = dict(route(), method="POST", request_body={"content_schema": {"type": "object"}, "mime_type": "application/json"})
         result = spec_for("create", value)["paths"]["/orders/{id}"]["post"]

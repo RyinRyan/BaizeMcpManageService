@@ -1,15 +1,33 @@
-"""Unified HTTP -> PostgreSQL -> MCP smoke test for a disposable local DB."""
+"""Unified HTTP -> PostgreSQL -> MCP smoke test for the database in config.yaml."""
 import asyncio
+from collections.abc import Mapping
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import os
 import socket
 from threading import Thread
 import time
 import unittest
 from uuid import uuid4
 
-DSN = os.getenv("BAIZE_TEST_DATABASE_URL")
+from src.config.settings import database_url, load_config
+
+
+def roundtrip_ready():
+    testing = load_config().get("testing")
+    if not isinstance(testing, Mapping) or testing.get("database_roundtrip") is not True:
+        return False
+    try:
+        from sqlalchemy import create_engine, text
+        from sqlalchemy.engine import make_url
+        engine = create_engine(make_url(database_url()), connect_args={"connect_timeout": 3})
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+        finally:
+            engine.dispose()
+        return True
+    except Exception:
+        return False
 
 
 @contextmanager
@@ -33,7 +51,8 @@ def live_service(app):
             worker.join(timeout=10)
 
 
-@unittest.skipUnless(DSN, "requires disposable PostgreSQL and BAIZE_TEST_DATABASE_URL")
+@unittest.skipUnless(roundtrip_ready(),
+                     "requires testing.database_roundtrip: true in config.yaml and a reachable disposable database")
 class DatabaseRoundtrip(unittest.TestCase):
     def test_publish_bind_discover_revoke(self):
         import httpx
@@ -43,7 +62,6 @@ class DatabaseRoundtrip(unittest.TestCase):
         from src.database.table.baize_table import Base as BaizeBase
         from src.database.table.mcp_crud import Base as MarketBase
 
-        self.assertEqual(os.environ["DATABASE_URL"], DSN)
         MarketBase.metadata.create_all(engine)
         BaizeBase.metadata.create_all(engine)
         hits = []

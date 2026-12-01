@@ -39,10 +39,25 @@ def spec_for(name, route):
     responses = route.get("responses")
     if not isinstance(responses, Mapping) or not responses:
         raise ValueError(f"{name}: missing response definitions")
-    op["responses"] = {str(k): v for k, v in responses.items()}
+    op["responses"] = _legacy_responses(responses)
     doc = {"openapi": route.get("openapi_version") or "3.0.3", "info": {"title": name, "version": "1"}, "paths": {path: {method: op}}, "components": {"schemas": route.get("schema_definitions") or {}}}
     check_refs(doc, doc)
     return doc
+
+
+def _legacy_responses(responses):
+    """Convert FastMCP 2.x ResponseInfo dumps into OpenAPI Response objects."""
+    converted = {}
+    for status, response in responses.items():
+        if isinstance(response, Mapping):
+            response = dict(response)
+            legacy = response.pop("content_schema", None)
+            if isinstance(legacy, Mapping) and "content" not in response:
+                response["content"] = {media: {"schema": schema} for media, schema in legacy.items()}
+            elif legacy is not None:
+                response["content_schema"] = legacy
+        converted[str(status)] = response
+    return converted
 
 
 def check_refs(node, root):

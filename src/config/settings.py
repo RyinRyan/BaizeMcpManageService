@@ -1,8 +1,15 @@
-"""Load a process-wide configuration snapshot from Nacos, or local environment."""
-import os
-from functools import lru_cache
+"""Load the process-wide configuration snapshot from config.yaml, optionally through Nacos."""
 from collections.abc import Mapping
+from functools import lru_cache
+from pathlib import Path
+
 import yaml
+
+CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
+
+DEFAULT_SERVER = {"host": "127.0.0.1", "port": 8000, "log_level": "INFO"}
+DATABASE_FIELDS = ("host", "port", "user", "password", "database")
+BAIZE_FIELDS = ("url", "subscribed", "apiKey")
 
 
 def fetch_config(addresses, namespace, data_id, group, username, password):
@@ -12,68 +19,154 @@ def fetch_config(addresses, namespace, data_id, group, username, password):
     return client.get_config(data_id, group)
 
 
-def load_settings(env, fetch=fetch_config):
-    addresses = env.get("NACOS_SERVER_ADDRESSES")
-    mode = env.get("BAIZE_CONFIG_SOURCE", "nacos" if addresses else "env")
-    if mode == "env":
-        return {key: env.get(key) for key in (
-            "DATABASE_URL", "BAIZE_DIFY_URL", "BAIZE_SUBSCRIPTIONS_URL", "BAIZE_APPKEY_URL")}
-    if mode != "nacos":
-        raise ValueError("BAIZE_CONFIG_SOURCE must be nacos or env")
-    data_id = env.get("NACOS_DATA_ID")
-    if not data_id and env.get("env"):
-        data_id = f"MCPMagenementService-{env['env']}.yaml"
-    if not addresses or not data_id:
-        raise ValueError("Nacos requires NACOS_SERVER_ADDRESSES and NACOS_DATA_ID or env")
-    username, password = env.get("NACOS_USERNAME"), env.get("NACOS_PASSWORD")
-    if bool(username) != bool(password):
-        raise ValueError("Set both NACOS_USERNAME and NACOS_PASSWORD")
-    payload = fetch(addresses, env.get("NACOS_NAMESPACE", ""), data_id,
-                    env.get("NACOS_GROUP", "DEFAULT_GROUP"), username, password)
+def load_config(path=CONFIG_PATH):
+    """Read config.yaml from disk and return its mapping."""
+    path = Path(path)
+    if not path.is_file():
+        raise RuntimeError(f"Missing configuration file: {path}")
     try:
-        config = yaml.safe_load(payload) if payload else None
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid YAML in {path.name}: {exc}") from None
+    if not isinstance(document, Mapping):
+        raise ValueError(f"Configuration file {path.name} must contain a YAML mapping")
+    return document
+
+
+def load_settings(config, fetch=fetch_config):
+    """Normalize a config.yaml mapping into server, database and mcp sections."""
+    if not isinstance(config, Mapping):
+        raise ValueError("Configuration must be a YAML mapping")
+    nacos = config.get("nacos") or {}
+    if not isinstance(nacos, Mapping):
+        raise ValueError("Configuration section nacos must be a mapping")
+    document = _remote_document(nacos, fetch) if _nacos_enabled(nacos) else config
+    return {"server": _server(config.get("server")),
+            "database": _database(document),
+            "mcp": {"baizeagent": _baizeagent(document)}}
+
+
+def _nacos_enabled(nacos):
+    enabled = nacos.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("nacos.enabled must be true or false")
+    return enabled
+
+
+def _remote_document(nacos, fetch):
+    addresses = _required_text(nacos, "server_addresses", "nacos.server_addresses")
+    data_id = _optional_text(nacos, "data_id", None)
+    if not data_id:
+        environment = _optional_text(nacos, "environment", None)
+        if not environment:
+            raise ValueError("Set nacos.data_id or nacos.environment")
+        data_id = f"MCPMagenementService-{environment}.yaml"
+    namespace = _optional_text(nacos, "namespace", "")
+    group = _optional_text(nacos, "group", "DEFAULT_GROUP") or "DEFAULT_GROUP"
+    username = _optional_text(nacos, "username", None)
+    password = _optional_text(nacos, "password", None)
+    if bool(username) != bool(password):
+        raise ValueError("Set both nacos.username and nacos.password")
+    payload = fetch(addresses, namespace, data_id, group, username, password)
+    try:
+        document = yaml.safe_load(payload) if payload else None
     except yaml.YAMLError:
         raise ValueError("Invalid YAML in Nacos configuration") from None
-    if not isinstance(config, Mapping):
+    if not isinstance(document, Mapping):
         raise ValueError("Empty or invalid Nacos configuration")
-    required_paths = {
-        "BAIZE_DIFY_URL": ("mcp", "baizeagent", "url"),
-        "BAIZE_SUBSCRIPTIONS_URL": ("mcp", "baizeagent", "subscribed"),
-        "BAIZE_APPKEY_URL": ("mcp", "baizeagent", "apiKey"),
-    }
+    return document
+
+
+def _server(section):
+    if section is None:
+        return dict(DEFAULT_SERVER)
+    if not isinstance(section, Mapping):
+        raise ValueError("Configuration section server must be a mapping")
+    host = section.get("host", DEFAULT_SERVER["host"])
+    if not isinstance(host, str) or not host.strip():
+        raise ValueError("Missing configuration field server.host")
+    port = section.get("port", DEFAULT_SERVER["port"])
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 < port < 65536:
+        raise ValueError("server.port must be an integer between 1 and 65535")
+    log_level = section.get("log_level", DEFAULT_SERVER["log_level"])
+    if not isinstance(log_level, str) or not log_level.strip():
+        raise ValueError("server.log_level must be a non-empty string")
+    return {"host": host.strip(), "port": port, "log_level": log_level.strip()}
+
+
+def _database(document):
+    section = document.get("database")
+    if not isinstance(section, Mapping):
+        raise ValueError("Missing configuration section database")
+    url = section.get("url")
+    if url is not None:
+        if not isinstance(url, str) or not url.strip():
+            raise ValueError("database.url must be a non-empty string")
+        return {"url": url.strip()}
     values = {}
-    for key, path in required_paths.items():
-        value = config
-        for part in path:
-            value = value.get(part) if isinstance(value, Mapping) else None
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError("Missing Nacos field " + ".".join(path))
-        values[key] = value
-    database = config.get("database")
-    for field in ("host", "port", "user", "password", "database"):
-        if not isinstance(database, Mapping) or database.get(field) in (None, ""):
-            raise ValueError(f"Missing Nacos field database.{field}")
-    values["database"] = dict(database)
+    for field in DATABASE_FIELDS:
+        value = section.get(field)
+        if value is None or value == "" or (isinstance(value, str) and not value.strip()):
+            raise ValueError(f"Missing configuration field database.{field}")
+        if field == "port":
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 < value < 65536:
+                raise ValueError("database.port must be an integer between 1 and 65535")
+            values[field] = value
+        elif not isinstance(value, str):
+            raise ValueError(f"database.{field} must be a string")
+        else:
+            values[field] = value if field == "password" else value.strip()
     return values
+
+
+def _baizeagent(document):
+    section = document.get("mcp")
+    baize = section.get("baizeagent") if isinstance(section, Mapping) else None
+    if not isinstance(baize, Mapping):
+        raise ValueError("Missing configuration section mcp.baizeagent")
+    values = {}
+    for field in BAIZE_FIELDS:
+        value = baize.get(field)
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"Missing configuration field mcp.baizeagent.{field}")
+        values[field] = value.strip()
+    return values
+
+
+def _required_text(section, key, label):
+    value = section.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"Missing configuration field {label}")
+    return value.strip()
+
+
+def _optional_text(section, key, default):
+    value = section.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise ValueError(f"Configuration field {key} must be a string")
+    return value
 
 
 @lru_cache(maxsize=1)
 def settings():
-    return load_settings(os.environ)
+    return load_settings(load_config())
 
 
-def required(name):
-    value = settings().get(name)
-    if not value:
-        raise RuntimeError(f"Missing configuration: {name}")
+def required(*path):
+    value = settings()
+    for part in path:
+        value = value.get(part) if isinstance(value, Mapping) else None
+    if not isinstance(value, str) or not value.strip():
+        raise RuntimeError("Missing configuration: " + ".".join(path))
     return value
 
 
 def database_url():
-    config = settings()
-    if "database" not in config:
-        return required("DATABASE_URL")
+    database = settings()["database"]
+    if "url" in database:
+        return database["url"]
     from sqlalchemy.engine import URL
-    db = config["database"]
-    return URL.create("postgresql+psycopg", username=db["user"], password=db["password"],
-                      host=db["host"], port=int(db["port"]), database=db["database"])
+    return URL.create("postgresql+psycopg", username=database["user"], password=database["password"],
+                      host=database["host"], port=database["port"], database=database["database"])

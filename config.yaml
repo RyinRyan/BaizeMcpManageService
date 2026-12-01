@@ -1,0 +1,25 @@
+# BaizeMcpManageService 运行配置。
+# 本文件只保留非敏感的环境配置；数据库账号、白泽服务地址等敏感配置统一存放在 Nacos。
+# 程序不再读取环境变量，修改后重启服务生效。
+
+server:
+  # 容器部署改为 0.0.0.0。
+  host: 127.0.0.1
+  port: 8000
+  log_level: INFO
+
+# 仅测试使用。为 true 时 tests/test_database_roundtrip.py 会从 Nacos 读取的数据库里建表并写入测试数据，
+# 请只在一次性测试库上开启。
+testing:
+  database_roundtrip: false
+
+# Nacos 远程配置源。enabled 为 true 时从 Nacos 读取 database 与 mcp.baizeagent；
+# server、testing 与 nacos 段始终取自本文件。该 Nacos 无鉴权，不需要 username/password。
+nacos:
+  enabled: true
+  server_addresses: nacos.example.invalid:8848
+  namespace: your-namespace-id
+  group: DEFAULT_GROUP
+  # data_id 优先；省略时按 MCPMagenementService-{environment}.yaml 生成（保留原拼写）。
+  data_id: MCPMagenementService-prod.yaml
+  environment: prod

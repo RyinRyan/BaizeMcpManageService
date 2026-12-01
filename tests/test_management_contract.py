@@ -9,7 +9,7 @@ BASE = Path(__file__).resolve().parents[1]
 class ManagementContractTests(unittest.TestCase):
     def test_route_inventory(self):
         def routes(file):
-            source = ast.parse((BASE / 'src/mcp_management/routers' / file).read_text())
+            source = ast.parse((BASE / 'src/mcp_management/routers' / file).read_text(encoding="utf-8"))
             return {(dec.func.attr, dec.args[0].value)
                     for fn in source.body if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
                     for dec in fn.decorator_list if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute)
@@ -24,7 +24,7 @@ class ManagementContractTests(unittest.TestCase):
 
     def test_internal_imports_resolve_in_archive(self):
         for file in [*BASE.glob("src/**/*.py"), BASE / "main.py"]:
-            for node in ast.walk(ast.parse(file.read_text())):
+            for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in {"src", "runtime"}:
                     module = BASE.joinpath(*node.module.split("."))
                     self.assertTrue(module.with_suffix(".py").is_file() or module.is_dir(),
