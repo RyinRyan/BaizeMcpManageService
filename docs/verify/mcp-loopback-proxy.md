@@ -55,9 +55,38 @@
 | V4-a | 通过 | 叶子异常为 `RuntimeError: No active HTTP request found.` |
 | V4-b | 通过 | 修复后启动日志无 `get_tasks` 告警；`assertNoLogs` 断言通过 |
 | V4-c | 通过 | 捕获行含 `Probe: listing tools failed` 与 `LookupError: database unavailable` |
-| V5 | 未执行 | 本机无数据库与内网代理，见第 6 节 |
+| V5 | 未执行 | 本机无数据库与内网代理，见第 9 节 |
 
-## 5. 证据
+## 5. 功能模块覆盖
+
+| 功能模块 | 执行的验证（命令 / 用例） | 结果 | 未执行的原因与补验计划 |
+|---|---|---|---|
+| 市场 MCP | V2-b `test_fastmcp_live`（真实 FastMCP 4.2.6 下编译、initialize、list_tools、call_tool，含 502 假代理环境）；V3 复现脚本 6 步 | 通过 | — |
+| 白泽 MCP | V2-b live 用例：匿名 list_tools 为空、订阅用户 list_tools 含注册工具；V4 启动期 `get_tasks` | 通过 | `call_tool` 到真实 Dify 未执行（没有 Dify 与身份服务），按 tests/integration/README.md 末段另行联调 |
+| 日志 | `test_listing_failure_is_logged_with_its_leaf_traceback`、`test_startup_does_not_list_request_scoped_tools` | 通过 | — |
+| 配置、管理 API、数据库、OpenAPI 编译 | 回归：V2-a 全量 unittest（`test_config`、`test_management_contract`、`test_core`、`test_publication`） | 通过 | REST 与数据库代码未改动；真实 PostgreSQL 读写未在本机执行，随 V5 补验 |
+| 打包 | — | 未执行 | 当时还没有 pack.py，见 pack-script 记录 |
+| 文档 | README、AGENTS.md、tests/integration/README.md、设计记录与本记录 | 已同步 | — |
+
+## 6. 集成用例结果
+
+| 用例 | 结果 | 脚本输出摘录 |
+|---|---|---|
+| test_market_lifecycle | 未执行 | 本机无数据库与内网代理。用户已于 2026-12-01 在内网确认修复生效，脚本输出待回填（V5） |
+| test_invalid_requests | 未执行 | 同上；修复前该用例在企业环境已通过（`ok`） |
+| test_baize_registration | 未执行 | 同上 |
+| test_database_roundtrip | 跳过 | `skipped 'requires testing.database_roundtrip: true in config.yaml and a reachable disposable database'` |
+
+## 7. 失败与修复迭代
+
+| 轮次 | 失败现象 | 根因 | 修复 | 重跑结果 |
+|---|---|---|---|---|
+| 1 | 集成用例在 MCP initialize 阶段报 `Server returned an error response`，服务端没有访问日志；启动期两条 `get_tasks` 告警 | 验收脚本的 MCP Client 读取系统代理；服务端上游客户端同样走代理；Provider 在启动期被枚举 | 第 4 节 D1–D3 | V3-c 6/6 通过，启动无告警；用户内网确认 |
+| 2 | 新增 provider 用例 `NameError: name 'Tool' is not defined` | `providers.py` 的类型标注在定义期求值，`Tool` 只在 `TYPE_CHECKING` 下导入 | 加 `from __future__ import annotations` | 通过 |
+| 3 | `test_loopback_upstream_client_ignores_environment_proxy` 断言 `all://` 不存在 | httpx2 环境代理的挂载键是 `http://`、`https://`，`NO_PROXY` 条目也会生成挂载 | 改为断言 `http://`、`https://` 存在、回环客户端无挂载 | 通过 |
+| 4 | 用例输出中偶现 `OSError: [WinError 10038]` | 测试清理先关闭了临时 HTTP 服务的套接字，`serve_forever` 线程随后在已关闭的套接字上 select | 清理函数改为先 `shutdown()` 再 `server_close()` | 连续 3 次全量运行无该输出 |
+
+## 8. 证据
 
 V3-a（修复前，假代理 502，默认 Client）：
 
@@ -105,7 +134,7 @@ V2-a 的跳过原因：
 
     skipped 'requires testing.database_roundtrip: true in config.yaml and a reachable disposable database'
 
-## 6. 遗留与后续验证
+## 9. 遗留与后续验证
 
 | 事项 | 原因 | 计划 |
 |---|---|---|
@@ -114,8 +143,9 @@ V2-a 的跳过原因：
 | `httpx2` 版本差异 | 本机 2.17.0，企业环境 2.16.2 | V5 时顺带确认 `tests/test_fastmcp_live.py` 在 2.16.2 下同样执行 |
 | Docker 镜像 | `requirements.txt` 与 Dockerfile 未改动 | 不需要重新构建 |
 
-## 7. 变更记录
+## 10. 变更记录
 
 | 日期 | 内容 | 提交 |
 |---|---|---|
-| 2026-12-01 | 首次记录 | 待提交（基线 81b12de） |
+| 2026-12-01 | 首次记录 | e97634a（基线 81b12de） |
+| 2026-12-01 | 按 AGENTS.md 新要求补充功能模块覆盖、集成用例结果与失败迭代记录 | 待提交 |

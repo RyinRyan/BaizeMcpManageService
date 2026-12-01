@@ -43,9 +43,34 @@
 | V2-a | 通过 | `Ran 48 tests in 8.293s`，`OK (skipped=1)` |
 | V2-b | 通过 | 两个解释器均 `Ran 5 tests … OK` |
 | V3 | 通过 | 80 个跟踪文件对应 80 个归档条目；无禁止条目；无 CRLF；`app.sh` 为 LF |
-| V4 | 通过 | 见第 5 节 |
+| V4 | 通过 | 见第 8 节 |
 
-## 5. 证据
+## 5. 功能模块覆盖
+
+| 功能模块 | 执行的验证（命令 / 用例） | 结果 | 未执行的原因与补验计划 |
+|---|---|---|---|
+| 打包 | V2-b `tests/test_pack.py` 5 个用例；V3 真实仓库 `python pack.py` 与 `zipfile` 检查；V4 命令行参数 | 通过 | — |
+| 文档 | README「启动」段、AGENTS.md 目录结构与常用命令、设计记录与本记录 | 已同步 | — |
+| 配置、日志、管理 API、数据库、市场 MCP、白泽 MCP、OpenAPI 编译与 Dify 流 | 回归：V2-a 全量 unittest（`test_config`、`test_logging`、`test_management_contract`、`test_core`、`test_publication`、`test_fastmcp_live`） | 通过（1 项环境用例跳过） | 本次改动不涉及这些模块的代码；`test_database_roundtrip` 跳过（无一次性数据库），Dify 真实联调按 tests/integration/README.md 另行执行 |
+
+## 6. 集成用例结果
+
+| 用例 | 结果 | 脚本输出摘录 |
+|---|---|---|
+| test_market_lifecycle | 未执行 | 本次只新增打包脚本，服务与集成路径未改动，本机也没有数据库 |
+| test_invalid_requests | 未执行 | 同上 |
+| test_baize_registration | 未执行 | 同上 |
+| test_database_roundtrip | 跳过 | `skipped 'requires testing.database_roundtrip: true in config.yaml and a reachable disposable database'` |
+
+## 7. 失败与修复迭代
+
+| 轮次 | 失败现象 | 根因 | 修复 | 重跑结果 |
+|---|---|---|---|---|
+| 1 | 真实仓库打包后 `app.sh` 为 CRLF | `git archive` 会按打包机的 `core.autocrlf` 转换行尾 | 归档命令加 `-c core.autocrlf=false -c core.eol=lf` | `app.sh` 为 LF，所有条目无 CRLF |
+| 2 | `test_clean_tree_output_prefix_and_report`：期望 `v1.0`，实得 `v1.0-dirty` | 测试在 `core.autocrlf=true` 下提交后又手写 CRLF，git 把该文件视为已修改 | 测试改为先提交、再设置 autocrlf 并 `reset --hard` 做真实检出；脚本改为比较快照树与 HEAD 的树 | 通过 |
+| 3 | `test_fails_clearly_outside_a_repository_or_without_commits`：非仓库目录没有报错 | 本机解释器以低完整性运行，临时目录回退到仓库内，git 向上找到了项目仓库 | 测试设置 `GIT_CEILING_DIRECTORIES` | 两个解释器下均通过 |
+
+## 8. 证据
 
 V3 的命令输出：
 
@@ -69,15 +94,16 @@ V4 的错误输出：
 
     pack: unknown revision 'nope'
 
-## 6. 遗留与后续验证
+## 9. 遗留与后续验证
 
 | 事项 | 原因 | 计划 |
 |---|---|---|
 | Linux 上解压后运行 `./app.sh` | 本机无 Linux 环境，只验证了行尾为 LF | 首次用压缩包部署时执行一次并回填 |
 | tar.gz 格式 | 交付物为 zip，未实现 | 需要时按设计文档 D1 增加 `--format` |
 
-## 7. 变更记录
+## 10. 变更记录
 
 | 日期 | 内容 | 提交 |
 |---|---|---|
-| 2026-12-01 | 首次记录 | 待提交（基线 e97634a） |
+| 2026-12-01 | 首次记录 | 0b92a2d（基线 e97634a） |
+| 2026-12-01 | 按 AGENTS.md 新要求补充功能模块覆盖、集成用例结果与失败迭代记录 | 待提交 |

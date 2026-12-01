@@ -100,7 +100,7 @@
 ### 每次改动必做
 
 1. 语法：`python -m compileall -q main.py pack.py src tests` 无输出。
-2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`。
+2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`，打包对应 `tests/test_pack.py`。
 3. 冒烟：能连到数据库与 Nacos 时执行 `python main.py`，访问 `/docs` 返回 200，stderr 中 uvicorn 与业务日志都是 `时间 +08:00 | 级别 | 来源:函数:行号 - 消息` 格式。
 4. 文档：README 的配置表、入口与行为表与实际一致；非平凡改动在 `docs/` 归档设计与验证记录（见下文）。
 
@@ -117,6 +117,7 @@
 
 ### 通过标准
 
+- 用例不通过时必须迭代修复：先对照服务日志中同一请求的异常定位根因，修改后重新执行全部验证项，直到 `unittest` 输出 `OK`；不得带着未修复的失败用例交付或提交代码。修复确实受环境限制（外部服务不可达、没有数据库等）时，记录失败现象、已做的排查、阻塞原因与补验计划，结论只能写「不通过」或「有条件通过」，并在交付说明中明确告知用户。
 - `unittest` 输出 `OK`。允许跳过的只有依赖环境的用例（`test_fastmcp_live`、`test_database_roundtrip`），且必须在验证记录中写明跳过原因与补验计划。
 - 不得通过修改断言、缩小用例范围让测试通过；行为确需变化时同步更新契约文档与测试。
 - 日志中不得出现密码、apiKey、Authorization 头。
@@ -125,6 +126,13 @@
 ### 验证记录
 
 非平凡改动完成后在 `docs/verify/<topic>.md` 记录：环境（Python 与关键包版本、数据库/Nacos 是否可用、是否在受限沙箱中）、执行的命令、逐项结果（通过/失败/跳过及原因）、证据（日志或输出摘录）、遗留项与结论。模板见 [docs/verify/README.md](docs/verify/README.md)。
+
+每份验证记录都必须包含以下两张表，缺一不可：
+
+1. 功能模块覆盖表：逐个列出本次实际执行了验证的功能模块，至少对照本文件「目录结构」中的模块（配置、日志、管理 API、数据库、市场 MCP、白泽 MCP、OpenAPI 编译与 Dify 流、打包、文档），每个模块写明对应的命令或用例；没有执行的模块同样要列出，写明原因与补验计划。
+2. 集成用例结果表：`tests/integration/market_acceptance.py` 的三个用例（`test_market_lifecycle`、`test_invalid_requests`、`test_baize_registration`）以及执行过的 `tests/test_database_roundtrip.py`，逐个用例写明通过 / 失败 / 跳过 / 未执行，并附脚本输出中对应的行；不得只写「集成测试通过」。本次改动不涉及集成路径时，在表中写明未执行及原因。
+
+验证过程中出现过失败时，还要记录失败现象、定位到的根因、修复内容和重跑结果，不能只保留最终通过的状态。
 
 ## 文档归档
 
