@@ -1,10 +1,11 @@
-import logging
-
 from src.config.settings import settings
 from src.mcp_runtime.app import create_app
+from src.utils.common_logger import setup_logging
 
 if __name__ == "__main__":
     import uvicorn
     server = settings()["server"]
-    logging.basicConfig(level=server["log_level"].upper())
-    uvicorn.run(create_app(), host=server["host"], port=server["port"])
+    # Runs after src.mcp_runtime.app imported FastMCP, so the takeover of its self-configured logger takes effect.
+    setup_logging(server["log_level"])
+    # log_config=None keeps uvicorn from installing its own handlers; its records flow through loguru like all others.
+    uvicorn.run(create_app(), host=server["host"], port=server["port"], log_config=None)

@@ -23,7 +23,7 @@ config.yaml 只保存非敏感配置，不再读取环境变量；敏感配置�
 | config.yaml 配置 | 内容 |
 |---|---|
 | server.host、server.port | 服务监听地址和端口，默认 127.0.0.1:8000；容器中 host 改为 0.0.0.0。 |
-| server.log_level | 日志级别，默认 INFO。 |
+| server.log_level | 日志级别，默认 INFO；可选 TRACE、DEBUG、INFO、SUCCESS、WARNING、ERROR、CRITICAL，大小写均可，同时作用于 loguru 与标准 logging。 |
 | nacos.enabled | 设为 true 时从 Nacos 读取 database 与 mcp.baizeagent。 |
 | nacos.server_addresses | Nacos 地址，如 nacos.example.invalid:8848。 |
 | nacos.namespace | Nacos 命名空间 ID。 |
@@ -58,6 +58,10 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 该 Nacos 无鉴权，不需要 nacos.username、nacos.password。server、testing 与 nacos 段始终取自本地 config.yaml；开启 Nacos 后其中的 database 和 mcp.baizeagent 生效。远程 YAML 为空、YAML 非法或缺少 database、mcp.baizeagent 字段时会直接报错，不会回退到本地值。本地联调可临时关闭 nacos.enabled，并在 config.yaml 增加 database 与 mcp.baizeagent 段，但不要把真实凭据提交到仓库。应用调用凭据仍按用户和应用实时查询。入口应沿用能验证并覆盖身份头的网关。企业 CA 安装到宿主或容器信任链。程序正常启动不自动建表。复用 t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage 六张表。全新空测试库可在 config.yaml 与 Nacos 指好数据库后执行 python -m src.database.init_test_db 显式建表。
 
+## 日志
+
+进程内所有日志统一由 loguru 写入 stderr，包括 uvicorn 的启动与访问日志，以及 FastMCP、SQLAlchemy、httpx 等经标准 logging 模块写出的记录；FastMCP 与 uvicorn 自带的 handler 会被移除，避免出现不带时间戳的格式。每行形如 `2026-12-01 10:49:30.609 +08:00 | INFO     | src.mcp_management.services.tool_service:import_tools_from_spec:43 - Spec demo parse success.`，依次为时间、级别、来源 logger:函数:行号、消息，异常堆栈紧跟在消息之后且不输出变量值。时间戳固定为 UTC+8（Asia/Shanghai），不随容器时区变化。终端下自动着色，重定向到文件或 docker logs 时为纯文本；写入经由后台队列，不阻塞事件循环。配置入口为 src/utils/common_logger.py 的 setup_logging，业务代码通过 from src.utils.common_logger import logger 取得 logger，占位符使用 {}（不支持 %s），logger.exception 自动附带堆栈。
+
 ## 入口与行为
 
 | 入口 | 功能 |
@@ -76,6 +80,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 ## 源码入口
 
 - main.py、app.sh、src/config/settings.py、src/mcp_runtime/app.py：进程入口、config.yaml 与可选 Nacos 配置加载、两套 MCP 应用、REST 挂载及生命周期。
+- src/utils/common_logger.py：loguru 统一日志出口，拦截标准 logging 并为每行加 UTC+8 时间戳。
 - src/mcp_management：管理 API、请求/响应模型、事务内写入。
 - src/database：与原表对应的 SQLAlchemy 模型及 mapper。
 - src/mcp_runtime/importer.py、model.py：OpenAPI 编译与旧记录还原。

@@ -15,11 +15,9 @@ from src.mcp_management.schemas.tool import ToolResponse
 from src.mcp_management.services import get_service
 from src.mcp_management.services.server_service import ServerService
 from src.mcp_management.services.tool_service import ToolService
-from src.utils.common_logger import GeneralLogger
+from src.utils.common_logger import logger
 
 router = APIRouter()
-
-logger = GeneralLogger().get_logger()
 
 @router.post("/tool", response_model=BaseResponse[list[ToolResponse]], status_code=201)
 def import_tools_from_spec(

@@ -3,7 +3,6 @@ import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
 from copy import deepcopy
 import json
-import logging
 from typing import Any
 
 import httpx
@@ -25,8 +24,8 @@ from .dify import consume
 from .model import check_refs, spec_for
 from .identity import app_key as query_app_key, subscribed as query_subscribe_list
 from src.config.settings import required
+from src.utils.common_logger import logger
 
-logger = logging.getLogger(__name__)
 RESERVED = {"user", "authorization", "response_mode"}
 
 

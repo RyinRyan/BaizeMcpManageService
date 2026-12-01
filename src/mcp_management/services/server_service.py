@@ -19,12 +19,10 @@ from src.mcp_management.schemas.server import ServerCreateRequest, ServerRespons
     ServerUpdateRequest
 from src.mcp_management.schemas.tool import ToolResponse
 from src.mcp_management.schemas.tool_reference import ToolReferenceCreate
-from src.utils.common_logger import GeneralLogger
+from src.utils.common_logger import logger
 from src.utils.constants import TZ_UTC_8
 from src.utils.decorators import transactional
 from src.utils.time_util import date_format
-
-logger = GeneralLogger().get_logger()
 
 
 class ServerService:

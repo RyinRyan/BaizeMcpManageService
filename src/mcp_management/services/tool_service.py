@@ -16,13 +16,11 @@ from src.mcp_management.schemas.base_response import HttpStatusCode
 from src.mcp_management.schemas.spec import OpenApiSpecBase
 from src.mcp_management.schemas.tool import ToolResponse, ToolCreate
 from anyio import from_thread
-from src.utils.common_logger import GeneralLogger
+from src.utils.common_logger import logger
 from src.utils.constants import TZ_UTC_8
 from src.utils.decorators import transactional
 from src.mcp_runtime.importer import compile_import, ImportedTool
 from src.utils.time_util import date_format
-
-logger = GeneralLogger().get_logger()
 
 
 class ToolService:
@@ -42,7 +40,7 @@ class ToolService:
             tool_integrations = from_thread.run(compile_import, openapi_spec)
             base_url = openapi_spec['servers'][0]['url']
             title = openapi_spec['info']['title']
-            logger.info('Spec %s parse success.', title)
+            logger.info('Spec {} parse success.', title)
 
             tools_create = self._create_tools(tool_integrations, user_id, base_url)
             self._update_or_insert_tools(tools_create, user_id)
