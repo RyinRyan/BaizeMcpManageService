@@ -14,7 +14,7 @@
 | 路径 | 内容 |
 |---|---|
 | `main.py`、`app.sh`、`Dockerfile` | 进程入口与部署 |
-| `pack.py` | 打包脚本：把 git 跟踪的文件归档为 `dist/<仓库名>-<版本>.zip`，只用标准库与 git，行尾按仓库存储内容写入 |
+| `pack.py` | 打包脚本：把 git 跟踪的文件归档为 `dist/<仓库名>-<版本>.zip`，文件直接位于压缩包根目录，只用标准库与 git，行尾按仓库存储内容写入 |
 | `config.yaml` | 非敏感配置；`server`、`testing`、`nacos` 三段始终取自此文件 |
 | `src/config/settings.py` | 配置加载与校验，`settings()` 进程内缓存一次 |
 | `src/mcp_management/` | 管理 API：`routers/` → `services/`（`@transactional`）→ `schemas/`（请求/响应模型、全局异常处理） |

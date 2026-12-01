@@ -91,8 +91,9 @@ class PackTests(unittest.TestCase):
         self.assertEqual(package.label, "v1.0-dirty")
         self.assertEqual(package.output, self.repo.resolve() / "dist" / "demo-repo-v1.0-dirty.zip")
         prefix, names = entries(package.output)
-        self.assertEqual(prefix, "demo-repo-v1.0-dirty/")
-        self.assertEqual(names[0], prefix)
+        self.assertEqual(prefix, "")                       # the code itself, no enclosing folder
+        self.assertIn(".gitignore", names)
+        self.assertIn("src/main.py", names)
         self.assertEqual(content(package.output, "src/main.py"), b"VALUE = 2\n")
         self.assertEqual(content(package.output, "new.txt"), b"staged\n")
         for name in ("notes.txt", ".venv/lib/x.py", "__pycache__/x.pyc", "dist/old.zip", "old.txt"):
@@ -119,28 +120,33 @@ class PackTests(unittest.TestCase):
         self.assertEqual((package.label, package.dirty), ("v1.0", False))
         self.assertEqual(package.output.name, "demo-repo-v1.0.zip")
         self.assertEqual(content(package.output, "src/main.py"), b"VALUE = 1\n")
-        self.assertIn("demo-repo-v1.0/old.txt", entries(package.output)[1])
-        self.assertNotIn("demo-repo-v1.0/new.txt", entries(package.output)[1])
+        self.assertIn("old.txt", entries(package.output)[1])
+        self.assertNotIn("new.txt", entries(package.output)[1])
         with self.assertRaisesRegex(RuntimeError, "unknown revision"):
             pack.pack(rev="no-such-rev", root=self.repo)
 
-    def test_clean_tree_output_prefix_and_report(self):
+    def test_clean_tree_output_and_report(self):
         package = pack.pack(root=self.repo)
         self.assertEqual((package.label, package.dirty), ("v1.0", False))
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            code = pack.main(["-o", "custom.zip", "--prefix=", "--rev", "HEAD"], root=self.repo)
+            code = pack.main(["-o", "custom.zip", "--rev", "HEAD"], root=self.repo)
+            pack.main(["-o", "wrapped.zip", "--prefix=app/", "--rev", "HEAD"], root=self.repo)
         self.assertEqual(code, 0)
         archive = (self.repo / "custom.zip").resolve()
         self.assertTrue(archive.is_file())
         self.assertEqual(entries(archive)[0], "")
         self.assertIn("app.sh", entries(archive)[1])
+        wrapped = (self.repo / "wrapped.zip").resolve()
+        self.assertEqual(entries(wrapped)[0], "app/")
+        self.assertIn("app/.gitignore", entries(wrapped)[1])
         lines = output.getvalue().splitlines()
         self.assertEqual(lines[0], f"Archive: {archive}")
         self.assertEqual(lines[1], "Version: v1.0")
         self.assertEqual(lines[2], f"Revision: {package.tree[:12]} (commit)")
         self.assertTrue(lines[3].startswith("Files: 5, "), lines[3])
         self.assertEqual(lines[4], f"SHA-256: {hashlib.sha256(archive.read_bytes()).hexdigest()}")
+        self.assertEqual(lines[5], f"Archive: {wrapped}")
 
     def test_fails_clearly_outside_a_repository_or_without_commits(self):
         empty = Path(self.temp.name) / "empty"

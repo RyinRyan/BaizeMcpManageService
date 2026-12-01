@@ -4,7 +4,8 @@
 The archive holds the tracked files at their current working-tree content, uncommitted changes
 included, with the line endings the repository stores (a packaging machine's core.autocrlf is
 ignored) so a package built on Windows deploys to Linux. Untracked and ignored files (.venv,
-__pycache__, .env, dist/) never enter it. Pass --rev to archive a commit or tag instead.
+__pycache__, .env, dist/) never enter it, and the files sit at the archive root without an
+enclosing folder. Pass --rev to archive a commit or tag instead.
 
 Usage: python pack.py [-o FILE] [--prefix NAME] [--rev TREE-ISH]
 """
@@ -74,8 +75,7 @@ def pack(output=None, prefix=None, rev=None, root=ROOT):
     """Write the archive and describe it in a ``Package``.
 
     ``output`` defaults to ``dist/<repository>-<version>.zip``; a relative path is taken from the
-    repository root. ``prefix`` defaults to ``<repository>-<version>/`` inside the archive; an
-    empty prefix stores files at its root.
+    repository root. Files sit at the archive root unless ``prefix`` names a folder to put them in.
     """
     root = Path(root).resolve()
     tree, base, dirty = snapshot(root, rev)
@@ -85,8 +85,7 @@ def pack(output=None, prefix=None, rev=None, root=ROOT):
         output = root / "dist" / f"{name}-{label}.zip"
     output = Path(output)
     output = output if output.is_absolute() else root / output
-    if prefix is None:
-        prefix = f"{name}-{label}/"
+    prefix = prefix or ""
     output.parent.mkdir(parents=True, exist_ok=True)
     # git archive converts line endings like a checkout; pin the machine-independent settings so the
     # package holds what the repository stores instead of what the packaging machine would check out.
@@ -123,8 +122,8 @@ def main(argv=None, root=ROOT):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("-o", "--output", help="zip file to write; a relative path is taken from the repository root "
                                                 "(default: dist/<repository>-<version>.zip)")
-    parser.add_argument("--prefix", help="top-level folder inside the archive (default: <repository>-<version>/; "
-                                         "an empty value stores files at the archive root)")
+    parser.add_argument("--prefix", help="optional folder to put the files in inside the archive, e.g. --prefix=app/ "
+                                         "(default: files sit at the archive root)")
     parser.add_argument("--rev", help="archive this commit or tag instead of the tracked working tree")
     args = parser.parse_args(argv)
     try:
