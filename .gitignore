@@ -1,0 +1,37 @@
+# Python 字节码与工具缓存
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# 虚拟环境
+.venv/
+venv/
+env/
+
+# 环境变量与本地密钥（与 .dockerignore 保持一致）
+.env
+.env.*
+*.env
+
+# 日志
+logs/
+*.log
+
+# IDE
+.idea/
+.vscode/
+
+# 操作系统
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# 打包产物
+build/
+dist/
+*.egg-info/
