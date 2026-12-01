@@ -7,7 +7,7 @@
 - 单进程 FastMCP 4 服务：管理 REST API 与两套 MCP 应用共用同一端口、同一 PostgreSQL 数据库（六张表）。
 - 入口 `main.py`：读取 `config.yaml`（可选 Nacos）→ `setup_logging` → `uvicorn.run(create_app(), log_config=None)`。
 - 部署形态：在主机上以 `./app.sh` 或 `python main.py` 直接运行，不使用 Docker；日志只写 stderr，不落文件。
-- Python 3.11+。依赖以 `requirements.txt` 为准，必须能从企业包源安装（`fastmcp==4.2.6`、`httpx2`、`nacos-sdk-python==1.0.0` 不在公共 PyPI）。
+- Python 3.11+（fastmcp 4.2.6、fastapi、uvicorn 等均要求 Python >=3.11）。依赖以 `requirements.txt` 为准，全部可从公共 PyPI 取得 wheel；使用企业源时需确认其已同步这些版本。
 
 ## 目录结构
 

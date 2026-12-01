@@ -4,11 +4,13 @@
 
 ## 启动
 
-使用 Python 3.11+ 及能安装 fastmcp==4.2.6 的包源。在项目根目录执行：
+使用 Python 3.11 或 3.12（fastmcp 4.2.6 及其依赖要求 Python >=3.11）以及已同步 requirements.txt 中各版本的包源。在项目根目录执行：
 
     python3 -m venv .venv
     . .venv/bin/activate
     python -m pip install -r requirements.txt
+
+生产机不能联网时，在联网机器上执行 python -m pip download -r requirements.txt -d wheels --only-binary=:all: 下载全部 wheel（下载机与生产机的平台或 Python 版本不同时加 --platform manylinux2014_x86_64 --python-version 3.11 --implementation cp），把 wheels 目录拷到生产机后执行 python -m pip install --no-index --find-links=wheels -r requirements.txt。
 
 config.yaml 只保留监听地址、日志级别和 Nacos 引导参数；数据库账号、白泽服务地址等敏感配置在 Nacos 中维护。确认 config.yaml 的 server 与 nacos 段后启动：
 
