@@ -131,4 +131,4 @@ mcp:
       allowed_targets: ["https://api.example.com/users"]
 ```
 
-`allowed_authors` 使用工具作者的用户 ID；`allowed_targets` 精确匹配 server URL 与 OpenAPI 操作路径拼接，路径变量保留 `{name}`。只允许 HTTPS，调用时校验服务端证书。配置在启动时加载，修改后重启生效。Nacos 目前保存明文，须限制访问权限，真实凭据不得提交 Git。缺失配置或授权失败时不发送上游请求。设计见 [托管 Header 设计](docs/design/managed-headers.md)。
+`allowed_authors` 使用工具作者的用户 ID 精确匹配；完整条目 `"*"` 允许所有非空作者。`allowed_targets` 精确匹配 server URL 与 OpenAPI 操作路径拼接，路径变量保留 `{name}`；完整条目 `"*"` 允许所有目标。两者均不支持部分通配模式。只允许 HTTPS，调用时校验服务端证书。配置在启动时加载，修改后重启生效。Nacos 目前保存明文，须限制访问权限，真实凭据不得提交 Git。缺失配置或授权失败时不发送上游请求。设计见 [托管 Header 设计](docs/design/managed-headers.md)。

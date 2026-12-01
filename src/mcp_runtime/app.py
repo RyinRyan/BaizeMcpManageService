@@ -116,7 +116,9 @@ class ManagedHeaderTool(Tool):
         secrets = settings()["mcp"]["tool_secrets"]
         for header, reference in self.references.items():
             entry = secrets.get(reference)
-            if not entry or self.author not in entry["allowed_authors"] or target not in entry["allowed_targets"]:
+            if (not entry or not self.author
+                    or (self.author not in entry["allowed_authors"] and "*" not in entry["allowed_authors"])
+                    or (target not in entry["allowed_targets"] and "*" not in entry["allowed_targets"])):
                 raise ToolError("Managed header configuration unavailable or unauthorized")
             headers[header] = entry["value"]
         async with upstream_client(self.base_url, 30) as client:

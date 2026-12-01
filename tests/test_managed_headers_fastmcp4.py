@@ -56,7 +56,32 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
             tool.author = "bob"
             with self.assertRaises(Exception):
                 await tool.run({})
-        self.assertEqual(len(calls), 1)
+            entry = configuration["mcp"]["tool_secrets"]["hw.key"]
+            entry["allowed_authors"] = ["*"]
+            await tool.run({})
+            self.assertEqual(calls[-1].headers["x-hw-key"], "private")
+            tool.author = ""
+            with self.assertRaises(Exception):
+                await tool.run({})
+            tool.author = "bob"
+            entry["allowed_targets"] = ["https://example.com/other"]
+            with self.assertRaises(Exception):
+                await tool.run({})
+            entry["allowed_targets"] = ["https://example.com/users"]
+            entry["allowed_authors"] = ["b*"]
+            with self.assertRaises(Exception):
+                await tool.run({})
+            entry["allowed_authors"] = ["bob"]
+            entry["allowed_targets"] = ["*"]
+            await tool.run({})
+            entry["allowed_authors"] = ["alice"]
+            with self.assertRaises(Exception):
+                await tool.run({})
+            entry["allowed_authors"] = ["bob"]
+            entry["allowed_targets"] = ["https://example.com/*"]
+            with self.assertRaises(Exception):
+                await tool.run({})
+        self.assertEqual(len(calls), 3)
 
     async def test_mcp_client_lists_and_calls_managed_tool(self):
         configuration = {"database": {"url": "postgresql+psycopg://u:p@localhost/test"},
