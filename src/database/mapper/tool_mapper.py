@@ -34,8 +34,10 @@ def get_tools_by_server(db, server_id):
 
 def filtered(query, model, keyword, sort_by, sort_order, author):
     if keyword:
-        pattern = f"%{keyword}%"
-        query = query.where(or_(model.name.ilike(pattern), model.description.ilike(pattern)))
+        query = query.where(or_(
+            model.name.icontains(keyword, autoescape=True),
+            model.description.icontains(keyword, autoescape=True),
+        ))
     if author:
         query = query.where(model.author == author)
     if sort_by not in model.__table__.columns or sort_order not in {"asc", "desc"}:
