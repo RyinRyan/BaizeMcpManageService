@@ -100,7 +100,7 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
         public, references = public_spec(sample())
         async with client("https://example.com", 30) as upstream:
             native, = await FastMCP.from_openapi(openapi_spec=public, client=upstream, mcp_names={"users": "users"}).list_tools()
-        wrapper = ManagedHeaderTool(name="users", parameters=native.parameters, base_url="https://example.com",
+        wrapper = ManagedHeaderTool(name="list-users", parameters=native.parameters, base_url="https://example.com",
                                     upstream_path="/users", author="alice", spec=public, references=references)
         server = FastMCP("test")
         server.add_tool(wrapper)
@@ -108,8 +108,37 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
             async with Client(server) as mcp:
                 tools = await mcp.list_tools()
                 self.assertEqual(set(tools[0].input_schema["properties"]), {"q"})
-                await mcp.call_tool("users", {"q": "hello"})
+                await mcp.call_tool("list-users", {"q": "hello"})
                 with self.assertRaises(Exception):
-                    await mcp.call_tool("users", {"x-hw-key": "forged"})
+                    await mcp.call_tool("list-users", {"x-hw-key": "forged"})
         self.assertEqual(len(requests), 1)
         self.assertEqual(requests[0].headers["x-hw-key"], "private")
+
+
+class PublicNameTests(unittest.IsolatedAsyncioTestCase):
+    async def test_distinct_public_names_route_to_distinct_paths(self):
+        from src.mcp_runtime.importer import compile_public_tool
+
+        doc = sample()
+        doc["paths"] = {
+            path: {"get": {"operationId": name, "responses": {"200": {"description": "OK"}}}}
+            for path, name in [("/first", "a-b"), ("/second", "a_b")]
+        }
+        items = await compile_import(doc)
+        self.assertEqual([item.tool.name for item in items], ["a-b", "a_b"])
+        paths = []
+
+        def respond(request):
+            paths.append(request.url.path)
+            return httpx2.Response(200, text="ok")
+
+        server = FastMCP("market")
+        async with httpx2.AsyncClient(base_url="https://example.com", transport=httpx2.MockTransport(respond)) as upstream:
+            for item in items:
+                tool = await compile_public_tool(item.route["document"], upstream, item.tool.name)
+                server.add_tool(tool)
+            async with Client(server) as client:
+                self.assertEqual({tool.name for tool in await client.list_tools()}, {"a-b", "a_b"})
+                await client.call_tool("a_b", {})
+                await client.call_tool("a-b", {})
+        self.assertEqual(paths, ["/second", "/first"])

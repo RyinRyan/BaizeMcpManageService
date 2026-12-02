@@ -16,6 +16,7 @@ from starlette.responses import JSONResponse
 
 from . import repository
 from .catalog import Catalog
+from .importer import compile_public_tool
 from .access import require_binding
 from fastmcp.exceptions import ToolError
 from .dify import consume
@@ -124,11 +125,8 @@ class ManagedHeaderTool(Tool):
             headers[header] = entry["value"]
         async with upstream_client(self.base_url, 30) as client:
             client.headers.update(headers)
-            server = FastMCP.from_openapi(openapi_spec=self.spec, client=client, mcp_names={self.name: self.name})
-            tools = await server.list_tools()
-            if len(tools) != 1 or tools[0].name != self.name:
-                raise ToolError("Managed tool compilation failed")
-            return await tools[0].run(arguments)
+            tool = await compile_public_tool(self.spec, client, self.name)
+            return await tool.run(arguments)
 
 
 class DifyTool(Tool):
@@ -204,15 +202,12 @@ def create_app():
         spec, managed = public_spec(spec)
         if base_url not in clients:
             clients[base_url] = await stack.enter_async_context(upstream_client(base_url, 30))
-        server = FastMCP.from_openapi(openapi_spec=spec, client=clients[base_url], mcp_names={name: name})
-        tools = await server.list_tools()
-        if len(tools) != 1 or tools[0].name != name:
-            raise ValueError(f"published name mismatch: {name}")
+        tool = await compile_public_tool(spec, clients[base_url], name)
         if managed:
-            return ManagedHeaderTool(name=name, description=tools[0].description, parameters=tools[0].parameters,
-                                     output_schema=tools[0].output_schema, base_url=base_url,
+            return ManagedHeaderTool(name=name, description=tool.description, parameters=tool.parameters,
+                                     output_schema=tool.output_schema, base_url=base_url,
                                      upstream_path=route["path"], author=author or "", spec=spec, references=managed)
-        return tools[0]
+        return tool
 
     market = FastMCP("Management", providers=[MarketProvider(Catalog(compile_tool))])
     baize = FastMCP("baizeagentMCP", providers=[BaizeProvider()])

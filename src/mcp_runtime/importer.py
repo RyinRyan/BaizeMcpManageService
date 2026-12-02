@@ -44,19 +44,26 @@ class ImportedTool:
     output_schema: dict
 
 
+async def compile_public_tool(spec, client, public_name):
+    """Publish the single operation under its external name, retaining its HTTP binding."""
+    from fastmcp import FastMCP
+
+    server = FastMCP.from_openapi(openapi_spec=spec, client=client)
+    tools = await server.list_tools()
+    if len(tools) != 1:
+        raise ValueError(f"Expected one tool for {public_name}, got {len(tools)}")
+    tool, = tools
+    return tool.model_copy(update={"name": public_name})
+
+
 async def compile_import(spec):
     import httpx2
-    from fastmcp import FastMCP
     definitions = list(operations(spec))
     base = spec["servers"][0]["url"]
     result = []
     async with httpx2.AsyncClient(base_url=base, timeout=30) as client:
         for name, route in definitions:
             public, _ = public_spec(route["document"])
-            server = FastMCP.from_openapi(openapi_spec=public, client=client, mcp_names={name: name})
-            tools = await server.list_tools()
-            if len(tools) != 1 or tools[0].name != name:
-                raise ValueError(f"Published name cannot be preserved: {name}")
-            tool = tools[0]
+            tool = await compile_public_tool(public, client, name)
             result.append(ImportedTool(tool, route, tool.parameters, tool.output_schema or {}))
     return result
