@@ -66,6 +66,8 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 进程内所有日志统一由 loguru 写入 stderr，包括 uvicorn 的启动与访问日志，以及 FastMCP、SQLAlchemy、httpx 等经标准 logging 模块写出的记录；FastMCP 与 uvicorn 自带的 handler 会被移除，避免出现不带时间戳的格式。每行形如 `2026-12-01 10:49:30.609 +08:00 | INFO     | src.mcp_management.services.tool_service:import_tools_from_spec:43 - Spec demo parse success.`，依次为时间、级别、来源 logger:函数:行号、消息，异常堆栈紧跟在消息之后且不输出变量值。时间戳固定为 UTC+8（Asia/Shanghai），不随主机时区变化。终端下自动着色，重定向到文件时为纯文本；写入经由后台队列，不阻塞事件循环。配置入口为 src/utils/common_logger.py 的 setup_logging，业务代码通过 from src.utils.common_logger import logger 取得 logger，占位符使用 {}（不支持 %s），logger.exception 自动附带堆栈。
 
+将 `config.yaml` 中的 `server.log_level` 设为 `DEBUG` 并重启后，stderr 会输出 HTTP 请求方法、原始路径、查询参数及已读取的 JSON 或表单参数。HTTP 4xx、5xx 或未处理异常会在服务工作目录的 `logs/request-errors/` 中生成独立的 JSON 文件，文件名与日志中的 `request_id` 对应。错误文件的生成独立于日志级别。详见 [HTTP 请求日志与失败记录](docs/design/request-diagnostics.md)。
+
 ## 入口与行为
 
 | 入口 | 功能 |

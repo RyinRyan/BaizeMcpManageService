@@ -1,0 +1,142 @@
+"""Record HTTP request diagnostics without consuming the ASGI request stream."""
+
+import asyncio
+import json
+import os
+import tempfile
+from datetime import datetime
+from pathlib import Path
+from time import monotonic
+from urllib.parse import parse_qsl
+from uuid import uuid4
+
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from src.utils.common_logger import logger
+from src.utils.constants import TZ_UTC_8
+
+MAX_BODY_BYTES = 64 * 1024
+ERROR_DIRECTORY = Path("logs/request-errors")
+SENSITIVE_KEYS = (
+    "authorization", "cookie", "password", "passwd", "secret", "apikey",
+    "token", "credential", "privatekey",
+)
+
+
+def _sensitive(key: str) -> bool:
+    normalized = "".join(character for character in key.lower() if character.isalnum())
+    return any(marker in normalized for marker in SENSITIVE_KEYS)
+
+
+def _redact(value: object) -> object:
+    if isinstance(value, dict):
+        return {key: "[REDACTED]" if _sensitive(key) else _redact(item)
+                for key, item in value.items()}
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    return value
+
+
+def _form_parameters(raw: bytes) -> list[tuple[str, str]]:
+    return [(key, "[REDACTED]" if _sensitive(key) else value)
+            for key, value in parse_qsl(raw.decode("utf-8", errors="replace"), keep_blank_values=True)]
+
+
+def _write_failure(directory: Path, record: dict) -> None:
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target = directory / f"{record['request_id']}.json"
+    stream = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False)
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            json.dump(record, stream, ensure_ascii=True, indent=2)
+            stream.write("\n")
+        os.replace(temporary, target)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+class RequestDiagnostics:
+    def __init__(self, app: ASGIApp, error_directory: Path = ERROR_DIRECTORY) -> None:
+        self.app = app
+        self.error_directory = error_directory
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        started = monotonic()
+        record = {
+            "request_id": uuid4().hex,
+            "time": datetime.now(TZ_UTC_8).isoformat(timespec="milliseconds"),
+            "method": scope["method"],
+            "path": scope["path"],
+            "query": _form_parameters(scope.get("query_string", b"")),
+        }
+        content_type = dict(scope.get("headers", [])).get(b"content-type", b"").split(b";", 1)[0].strip().lower()
+        is_json = content_type == b"application/json" or content_type.endswith(b"+json")
+        is_form = content_type == b"application/x-www-form-urlencoded"
+        body = bytearray()
+        complete = False
+        oversized = False
+        status_code = None
+        exception_type = None
+
+        async def observe_receive() -> Message:
+            nonlocal complete, oversized
+            message = await receive()
+            if message["type"] == "http.request":
+                complete = not message.get("more_body", False)
+                if (is_json or is_form) and not oversized:
+                    chunk = message.get("body", b"")
+                    if len(body) + len(chunk) > MAX_BODY_BYTES:
+                        oversized = True
+                        body.clear()
+                    else:
+                        body.extend(chunk)
+            return message
+
+        def capture_parameters() -> None:
+            if oversized:
+                record["body_capture"] = "size_limit"
+            elif not (is_json or is_form):
+                record["body_capture"] = "unsupported_content_type" if content_type else "no_content_type"
+            elif not complete:
+                record["body_capture"] = "not_fully_read"
+            elif body:
+                try:
+                    record["body"] = _redact(json.loads(body)) if is_json else _form_parameters(body)
+                except (ValueError, RecursionError):
+                    record["body_capture"] = "invalid_body"
+
+        def debug_request() -> None:
+            capture_parameters()
+            logger.debug("HTTP request {}", json.dumps(record, ensure_ascii=True))
+
+        async def observe_send(message: Message) -> None:
+            nonlocal status_code
+            if message["type"] == "http.response.start":
+                status_code = message["status"]
+                debug_request()
+            await send(message)
+
+        try:
+            await self.app(scope, observe_receive, observe_send)
+        except Exception as exc:
+            exception_type = type(exc).__name__
+            raise
+        finally:
+            if status_code is None:
+                debug_request()
+            if exception_type is not None or (status_code is not None and status_code >= 400):
+                capture_parameters()
+                record.update(
+                    status_code=status_code if status_code is not None else 500,
+                    exception_type=exception_type,
+                    duration_ms=round((monotonic() - started) * 1000, 2),
+                )
+                try:
+                    await asyncio.to_thread(_write_failure, self.error_directory, record)
+                except OSError:
+                    logger.exception("Failed to write HTTP request error record {}", record["request_id"])

@@ -1,3 +1,14 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+import httpx
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from src.utils.request_diagnostics import MAX_BODY_BYTES, RequestDiagnostics
+
 import io
 import logging
 import sys
@@ -148,3 +159,62 @@ class LoggingTests(unittest.TestCase):
         logger.complete()
         self.assertEqual(len(self.lines), 1, self.lines)
         self.assertTrue(self.lines[0].endswith(" - queued\n"))
+
+
+class RequestDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.error_directory = Path(directory.name)
+        app = FastAPI()
+
+        @app.post("/echo/{status}")
+        async def echo(status: int, request: Request):
+            body = await request.json()
+            return JSONResponse({"value": body["value"]}, status_code=status)
+
+        @app.get("/exception")
+        async def exception():
+            raise RuntimeError("simulated failure")
+
+        transport = httpx.ASGITransport(app=RequestDiagnostics(app, self.error_directory),
+                                        raise_app_exceptions=False)
+        self.client = await self.enterAsyncContext(httpx.AsyncClient(transport=transport,
+                                                                   base_url="http://test", trust_env=False))
+
+    def failures(self):
+        return [json.loads(path.read_text(encoding="utf-8")) for path in self.error_directory.glob("*.json")]
+
+    async def test_debug_logs_parameters_without_consuming_request_or_exposing_secrets(self):
+        with patch("src.utils.request_diagnostics.logger") as log:
+            response = await self.client.post("/echo/200?tag=a&tag=b&api_key=hidden-key",
+                                              json={"value": {"password": "hidden-password", "name": "demo"}})
+        self.assertEqual(response.json()["value"]["password"], "hidden-password")
+        log.debug.assert_called_once()
+        raw = log.debug.call_args.args[1]
+        record = json.loads(raw)
+        self.assertEqual((record["method"], record["path"]), ("POST", "/echo/200"))
+        self.assertEqual(record["query"], [["tag", "a"], ["tag", "b"], ["api_key", "[REDACTED]"]])
+        self.assertEqual(record["body"], {"value": {"password": "[REDACTED]", "name": "demo"}})
+        self.assertNotIn("hidden-password", raw)
+        self.assertEqual(self.failures(), [])
+
+    async def test_http_errors_and_unhandled_exception_each_write_one_record(self):
+        self.assertEqual((await self.client.post("/echo/409", json={"value": "conflict"})).status_code, 409)
+        self.assertEqual((await self.client.get("/missing")).status_code, 404)
+        self.assertEqual((await self.client.get("/exception")).status_code, 500)
+        records = {record["status_code"]: record for record in self.failures()}
+        self.assertEqual(set(records), {404, 409, 500})
+        self.assertEqual(len(self.failures()), 3)
+        self.assertEqual(records[409]["body"], {"value": "conflict"})
+        self.assertEqual(records[500]["exception_type"], "RuntimeError")
+        for record in records.values():
+            self.assertTrue((self.error_directory / f"{record['request_id']}.json").is_file())
+
+    async def test_large_request_reaches_handler_and_failure_records_size_limit(self):
+        value = "a" * MAX_BODY_BYTES
+        response = await self.client.post("/echo/422", json={"value": value})
+        self.assertEqual(response.json()["value"], value)
+        record, = self.failures()
+        self.assertEqual(record["body_capture"], "size_limit")
+        self.assertNotIn("body", record)

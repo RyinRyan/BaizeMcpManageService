@@ -29,6 +29,7 @@ from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 from urllib.parse import urlsplit
 from src.utils.common_logger import logger
+from src.utils.request_diagnostics import RequestDiagnostics
 
 RESERVED = {"user", "authorization", "response_mode"}
 
@@ -250,4 +251,4 @@ def create_app():
                 scope = {**scope, "path": prefix, "raw_path": prefix.encode(),
                          "state": {**scope.get("state", {}), "endpoint": endpoint}}
         await root(scope, receive, send)
-    return gateway
+    return RequestDiagnostics(gateway)
