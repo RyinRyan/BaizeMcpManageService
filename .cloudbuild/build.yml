@@ -1,0 +1,33 @@
+---
+version: 2.0
+env:
+  resource:
+    type: docker
+    image: kweecr04.his.huawei.com:80/ecr-build-arm-gzkunpeng/docker_eulerv200r012b150_x86_gy202y_builduser:latest
+    mode: toolbox
+    class: 4U8G
+params:
+  - name: product
+    value: cloudbuild2.0
+  - name: CB_AUTO_CHECK_VERSION
+    value: 2.0
+  - name: devopsPlatform
+    value: xingyuneDevops
+  - name: CLOUD_BUILD_REPO_URL
+    value: $codeUrl
+  - name: serviceName
+    value: BaizeMcpManageService
+steps:
+  PRE_BUILD:
+    - checkout
+  BUILD:
+    - build_execute:
+        command: sh build_scripts/build.sh
+        check:
+          skip_compile: true
+          buildcheck: true
+          auto: true
+  POST_BUILD:
+    - artget:
+        artifact_type: edevops_artifact
+        file_path: ./*.tar.gz

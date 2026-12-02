@@ -1,4 +1,5 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-exec python3 main.py
+mkdir -p ../applog
+exec python3 -u main.py >>../applog/terminal.log 2>&1
