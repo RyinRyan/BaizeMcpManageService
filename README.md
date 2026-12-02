@@ -93,7 +93,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 ## 源码入口
 
 - main.py、app.sh、src/config/settings.py、src/mcp_runtime/app.py：进程入口、config.yaml 与可选 Nacos 配置加载、两套 MCP 应用、REST 挂载及生命周期。
-- pack.py：把 git 跟踪的文件归档为 dist/<仓库名>-<版本>.zip，仅用标准库与 git。
+- pack.py：把 git 跟踪的文件归档为 dist/<仓库名>-<时间戳>.zip，仅用标准库与 git。
 - src/utils/common_logger.py：loguru 统一日志出口，拦截标准 logging 并为每行加 UTC+8 时间戳。
 - AGENTS.md、docs/design、docs/verify：开发规范、验证规范，以及需求设计文档与验证文档的归档；改动前先读 AGENTS.md。
 - src/mcp_management：管理 API、请求/响应模型、事务内写入。
