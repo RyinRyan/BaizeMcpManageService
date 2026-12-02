@@ -14,7 +14,7 @@ from src.database.mapper import tool_mapper, tool_reference_mapper
 from src.database.table.mcp_crud import McpTool
 from src.mcp_management.schemas.base_response import HttpStatusCode
 from src.mcp_management.schemas.spec import OpenApiSpecBase
-from src.mcp_management.schemas.tool import ToolResponse, ToolCreate
+from src.mcp_management.schemas.tool import DUPLICATE_TOOL_NAME_MESSAGE, ToolResponse, ToolCreate
 from anyio import from_thread
 from src.utils.common_logger import logger
 from src.utils.constants import TZ_UTC_8
@@ -61,6 +61,8 @@ class ToolService:
             if len(items) != 1:
                 raise ValueError("单个工具更新要求恰好一个 operation")
             create, = self._create_tools(items, user_id, openapi_spec["servers"][0]["url"])
+            if create.name != old.name:
+                self._require_free_name(create.name, old.id, status_code=409)
             for key in ("name", "description", "base_url", "path", "method", "route",
                         "input_schema", "output_schema"):
                 setattr(old, key, getattr(create, key))
@@ -152,17 +154,24 @@ class ToolService:
                         )
 
                     if old_tool.name != tool.name:
+                        self._require_free_name(tool.name, old_tool.id)
                         tools_for_remove.append(old_tool.name)
                     tool.id = old_tool.id
                     tool_mapper.update_tool(self.db, old_tool, tool)
                 else:
+                    self._require_free_name(tool.name)
                     mcp_tool = McpTool(**tool.model_dump())
                     tool_mapper.insert_tool(self.db, mcp_tool)
             except IntegrityError as e:
-                logger.error(f"Duplicate name found: {e}")
-                raise HTTPException(status_code=400, detail=f"MCP工具名称重复：{tool.name}")
+                logger.exception(f"Duplicate name found: {e}")
+                raise HTTPException(status_code=400, detail=DUPLICATE_TOOL_NAME_MESSAGE)
 
         return tools_for_remove
+
+    def _require_free_name(self, name: str, tool_id: UUID | None = None, status_code: int = 400):
+        """Reject ``name`` when a tool other than ``tool_id`` already uses it."""
+        if tool_mapper.search_other_tool_by_name(self.db, name, tool_id):
+            raise HTTPException(status_code=status_code, detail=DUPLICATE_TOOL_NAME_MESSAGE)
 
     def _check_tool_reference(self, tool, tool_id):
         server_id = tool_reference_mapper.is_tool_in_server(db=self.db, tool_id=tool_id)

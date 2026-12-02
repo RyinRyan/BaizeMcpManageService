@@ -11,6 +11,7 @@
 | [pack-timestamp.md](pack-timestamp.md) | 打包文件时间戳命名 | 有条件通过：54 项测试，数据库与服务冒烟待补验 | 2026-12-01 | [../design/pack-script.md](../design/pack-script.md) |
 | [pack-script.md](pack-script.md) | 源码打包脚本 pack.py | 通过：单元测试与真实仓库打包均通过 | 2026-12-01 | [../design/pack-script.md](../design/pack-script.md) |
 | [database-pool.md](database-pool.md) | 数据库连接池容量与超时可配置 | 有条件通过：本机 62 项 `OK`；压测复测与集成验收待部署环境补验 | 2026-12-02 | [../design/database-pool.md](../design/database-pool.md) |
+| [duplicate-tool-name.md](duplicate-tool-name.md) | 同名 MCP 工具的创建校验与统一错误信息 | 有条件通过：本机 69 项 `OK (skipped=1)`；真实数据库下的集成验收与冒烟待补验 | 2026-12-02 | [../design/duplicate-tool-name.md](../design/duplicate-tool-name.md) |
 
 ## 常驻验证手段
 

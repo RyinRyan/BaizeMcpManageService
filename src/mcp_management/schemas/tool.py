@@ -7,6 +7,8 @@ from typing import Optional, Dict, Any
 
 from pydantic import BaseModel
 
+DUPLICATE_TOOL_NAME_MESSAGE = "MCP工具名称已存在，请更换名称后重试"
+
 
 class ToolBase(BaseModel):
     id: Optional[uuid.UUID] = None

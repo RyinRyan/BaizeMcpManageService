@@ -206,6 +206,8 @@ curl.exe -X POST "http://localhost:8000/api_mkt/tool" `
 
 成功时 HTTP 201，业务 code 为 200，data 为 Tool 数组。保存其中对应 Tool 的 id（UUID），后续创建 Server 使用该 ID，而非 operationId。
 
+工具名称（operationId）在市场工具中唯一。导入的 operationId 已被其他工具使用时返回 400，message 为「MCP工具名称已存在，请更换名称后重试」；同一作者用相同的 base_url、path、method 重新导入则更新原工具，不会报重名。
+
 查询 Tool：
 
 ```bash
@@ -329,7 +331,7 @@ Market 工具与绑定从数据库动态读取，正常更新无需为每个 Ser
 }
 ```
 
-运行入口为 /baize/mcp，发现和调用工具依赖 x-user-id、x-app-id 以及应用订阅关系；匿名发现返回空列表是预期行为。删除使用 DELETE /bz_router/tool/{app_id}。白泽应用调用凭据由运行时查询，不应混同于 Market 上游认证参数。
+运行入口为 /baize/mcp，发现和调用工具依赖 x-user-id、x-app-id 以及应用订阅关系；匿名发现返回空列表是预期行为。删除使用 DELETE /bz_router/tool/{app_id}。白泽应用调用凭据由运行时查询，不应混同于 Market 上游认证参数。operationId 已注册时返回 409，message 为「MCP工具名称已存在，请更换名称后重试」。
 
 ## 9. 常见问题
 
@@ -338,6 +340,7 @@ Market 工具与绑定从数据库动态读取，正常更新无需为每个 Ser
 | 422 OpenApi文档格式不正确 | 检查请求体根节点是否为完整 OpenAPI 对象、版本、info.title、servers、operationId、内部引用；查看服务端解析日志 |
 | 422 参数校验失败 | 检查 UUID、JSON 格式和接口必填参数 |
 | 400 创建 Server 失败 | 检查 tool_list 中的 UUID 是否存在；结合响应确认具体原因 |
+| 400 / 409 MCP工具名称已存在，请更换名称后重试 | 工具名称（operationId）已被占用：导入时换一个 operationId，或对同一作者、同一地址的工具直接重新导入以更新 |
 | 403 | 检查资源归属、用户身份以及目标 API 认证；区分管理 API 与上游返回 |
 | MCP 入口 404 | 核对 /market/mcp + endpoint，确认 Server 已创建且未删除 |
 | MCP initialize 失败 | 检查入口、服务端日志及本机代理；本机测试可使用 trust_env=False |

@@ -12,6 +12,7 @@
 | [mcp-loopback-proxy.md](mcp-loopback-proxy.md) | MCP 客户端与回环上游的代理处理：集成验收 initialize 失败的根因、请求作用域 Provider、回环上游不走代理 | 已实现，待企业环境补验 | 81b12de | [../verify/mcp-loopback-proxy.md](../verify/mcp-loopback-proxy.md) |
 | [pack-script.md](pack-script.md) | 源码打包脚本 pack.py：只归档 git 跟踪的文件，行尾与打包机无关 | 已实现 | e97634a | [../verify/pack-script.md](../verify/pack-script.md) |
 | [database-pool.md](database-pool.md) | 数据库连接池容量与超时可配置：压测 QueuePool 超时的根因与默认值调整 | 已实现，待提交 | d1f531d | [../verify/database-pool.md](../verify/database-pool.md) |
+| [duplicate-tool-name.md](duplicate-tool-name.md) | 同名 MCP 工具的创建校验与统一错误信息 | 已实现，待提交 | 59befe9 | [../verify/duplicate-tool-name.md](../verify/duplicate-tool-name.md) |
 
 ## 什么时候写
 

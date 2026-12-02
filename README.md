@@ -77,9 +77,9 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 | 入口 | 功能 |
 |---|---|
-| /api_mkt/tool、/api_mkt/tool/{tool_id} | 导入 OpenAPI、列举、查询、更新和删除工具。更新保留原工具 ID 和服务绑定。 |
+| /api_mkt/tool、/api_mkt/tool/{tool_id} | 导入 OpenAPI、列举、查询、更新和删除工具。更新保留原工具 ID 和服务绑定。工具名称全局唯一：新增或改名为已存在的名称时返回「MCP工具名称已存在，请更换名称后重试」（导入 400、更新 409）；同一作者按相同地址重新导入视为更新原工具。 |
 | /api_mkt/servers、/api_mkt/servers/{server_id} | 创建、查询、列举、修改和删除市场服务及工具绑定。 |
-| /bz_router/tool、/bz_router/tool/{app_id} | 注册和删除白泽应用工具。 |
+| /bz_router/tool、/bz_router/tool/{app_id} | 注册和删除白泽应用工具。重复 operationId 返回 409「MCP工具名称已存在，请更换名称后重试」。 |
 | /mcp_mkt | 原分支的预留路由，源码未定义实际 HTTP 操作。 |
 | /market/mcp/<endpoint> | 按数据库服务绑定发现及调用工具。例：数据库 endpoint 为 /orders，MCP 地址为 /market/mcp/orders。 |
 | /baize/mcp | 按订阅暴露白泽工具，执行时重新校验订阅、取凭据并处理 Dify 流。 |
@@ -112,6 +112,8 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 交付环境检查结果：本机执行 python -m unittest discover -s tests -v 为 27 项通过、1 项跳过（test_database_roundtrip 需显式开启），Nacos 配置加载已用模拟响应验证。已检查压缩包本地导入路径和 Python 语法。企业包源安装、ASGI 宿主启动、实际 Nacos 连接、实际数据兼容性和 Dify 端到端尚待联调。
 
 2026-12-01 代理处理改动（docs/design/mcp-loopback-proxy.md）后，在 fastmcp 4.2.6 + httpx2 环境为 43 项通过、1 项跳过；连接真实数据库的三个集成用例需在配置了系统代理的企业机器上补验，见 [docs/verify/mcp-loopback-proxy.md](docs/verify/mcp-loopback-proxy.md)。验收脚本访问本机服务的 REST 与 MCP 客户端均忽略代理设置。
+
+2026-12-02 同名工具校验改动（[docs/design/duplicate-tool-name.md](docs/design/duplicate-tool-name.md)）后为 69 项通过、1 项跳过（test_database_roundtrip 需显式开启），同名场景由 tests/test_tool_names.py 使用内存数据库覆盖；集成验收脚本中的同名断言待连接测试库补验，见 [docs/verify/duplicate-tool-name.md](docs/verify/duplicate-tool-name.md)。
 
 ## 工具托管 Header
 

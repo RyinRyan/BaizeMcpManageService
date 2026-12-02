@@ -12,6 +12,17 @@ def search_tool_by_url(db, tool):
     return db.query(McpTool).filter_by(base_url=tool.base_url, path=tool.path, method=tool.method).one_or_none()
 
 
+def search_other_tool_by_name(db, name, exclude_id=None):
+    """Return the first tool called ``name`` whose id is not ``exclude_id``, or None.
+
+    ``first()`` keeps the lookup usable when legacy rows already share a name.
+    """
+    query = db.query(McpTool).filter_by(name=name)
+    if exclude_id is not None:
+        query = query.filter(McpTool.id != exclude_id)
+    return query.first()
+
+
 def update_tool(db, old_tool, tool):
     for field in ("name", "description", "route", "input_schema", "output_schema", "updated_at"):
         setattr(old_tool, field, getattr(tool, field))
