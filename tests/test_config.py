@@ -50,6 +50,58 @@ mcp:
         self.assertEqual(result["database"]["port"], 5432)
         self.assertEqual(result["database"]["host"], "db")
 
+    def test_pool_defaults_and_overrides(self):
+        result = load_settings(local_config())["database"]
+        self.assertEqual({field: result[field] for field in ("pool_size", "max_overflow", "pool_timeout")},
+                         {"pool_size": 20, "max_overflow": 20, "pool_timeout": 5})
+        config = local_config()
+        config["database"].update(pool_size=5, max_overflow=0, pool_timeout=2.5)
+        result = load_settings(config)["database"]
+        self.assertEqual((result["pool_size"], result["max_overflow"], result["pool_timeout"]), (5, 0, 2.5))
+        config["database"] = {"host": "db", "port": 5432, "user": "svc", "password": "a", "database": "b",
+                              "pool_size": None, "max_overflow": 8}
+        result = load_settings(config)["database"]
+        self.assertEqual((result["pool_size"], result["max_overflow"], result["pool_timeout"]), (20, 8, 5))
+
+    def test_pool_values_are_validated(self):
+        for field, bad in (("pool_size", 0), ("pool_size", "10"), ("pool_size", True),
+                           ("max_overflow", -1), ("max_overflow", 2.5),
+                           ("pool_timeout", 0), ("pool_timeout", "5"), ("pool_timeout", True)):
+            config = local_config()
+            config["database"][field] = bad
+            with self.subTest(field=field, bad=bad), \
+                    self.assertRaisesRegex(ValueError, f"database.{field} must be"):
+                load_settings(config)
+
+    def test_pool_options_in_url_are_rejected(self):
+        config = local_config()
+        config["database"]["url"] = "postgresql+psycopg://local?pool_size=50&pool_timeout=1"
+        with self.assertRaisesRegex(ValueError, "must not contain pool options pool_size, pool_timeout"):
+            load_settings(config)
+        config["database"]["url"] = "not a url"
+        with self.assertRaisesRegex(ValueError, "database.url must be a valid SQLAlchemy URL"):
+            load_settings(config)
+
+    def test_nacos_delivers_pool_options(self):
+        fetch = Mock(return_value="database: {url: 'postgresql+psycopg://remote', pool_size: 30, max_overflow: 5, "
+                                  "pool_timeout: 10}\nmcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}\n")
+        config = local_config()
+        config["nacos"] = {"enabled": True, "server_addresses": "n", "data_id": "service"}
+        database = load_settings(config, fetch)["database"]
+        self.assertEqual((database["pool_size"], database["max_overflow"], database["pool_timeout"]), (30, 5, 10))
+
+    def test_engine_uses_configured_pool(self):
+        import importlib
+        configuration = local_config()
+        configuration["database"].update(pool_size=7, max_overflow=3, pool_timeout=1.5)
+        with patch("src.config.settings.database_url", return_value=configuration["database"]["url"]), \
+                patch("src.config.settings.settings", return_value=load_settings(configuration)):
+            conn = importlib.reload(importlib.import_module("src.database.conn"))
+        conn.engine.dispose()
+        pool = conn.engine.pool
+        # SQLAlchemy 2.0 exposes no public getter for max_overflow.
+        self.assertEqual((pool.size(), pool._max_overflow, pool.timeout()), (7, 3, 1.5))
+
     def test_nacos_maps_remote_sections(self):
         fetch = Mock(return_value="""
 database: {host: db, port: 5432, user: svc, password: 'a@b', database: baize}

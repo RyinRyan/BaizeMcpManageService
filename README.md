@@ -40,6 +40,7 @@ Nacos 中的配置文档包含以下两段：
 |---|---|
 | database.url | SQLAlchemy 数据库连接串，优先使用；本包附 PostgreSQL psycopg 驱动。 |
 | database.host/port/user/password/database | 未配置 database.url 时用于拼装数据库连接。password 写明文，不要预先做 URL 编码，代码会自动转义 @ 等特殊字符。 |
+| database.pool_size、database.max_overflow、database.pool_timeout | 连接池参数，可选，默认 20 / 20 / 5：常驻 20 个连接，峰值可再新建 20 个，等待空闲连接最多 5 秒，超时按 500 返回。按「(pool_size + max_overflow) × 实例数」小于数据库 max_connections 核对余量；这三个参数不要写进 database.url，否则启动报错。设计见 [连接池设计](docs/design/database-pool.md)。 |
 | mcp.baizeagent.url | Dify API 根地址，包含现网要求的 /v1 等前缀。 |
 | mcp.baizeagent.subscribed | 用户订阅查询地址，沿用 userId、type 参数和 data 列表响应。 |
 | mcp.baizeagent.apiKey | 应用凭据查询地址，沿用 difyAppId、userId、type 参数和 data 字段。 |
@@ -52,6 +53,10 @@ Nacos 中的配置文档示例（值由部署环境填写）：
       user: <数据库用户>
       password: <明文密码>
       database: <数据库名>
+      # 连接池参数可选，以下为默认值；按数据库 max_connections 余量调整。
+      pool_size: 20
+      max_overflow: 20
+      pool_timeout: 5
     mcp:
       baizeagent:
         url: <Dify API 根地址>

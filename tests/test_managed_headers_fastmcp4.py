@@ -34,7 +34,8 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
         configuration = {"database": {"url": "postgresql+psycopg://u:p@localhost/test"},
                          "mcp": {"tool_secrets": {"hw.key": {"value": "private", "allowed_authors": ["alice"],
                                      "allowed_targets": ["https://example.com/users"]}}}}
-        with patch("src.config.settings.database_url", return_value=configuration["database"]["url"]):
+        with patch("src.config.settings.database_url", return_value=configuration["database"]["url"]), \
+                patch("src.config.settings.pool_options", return_value={}):
             from src.mcp_runtime.app import ManagedHeaderTool
         calls = []
         async def handler(request):
@@ -87,7 +88,8 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
         configuration = {"database": {"url": "postgresql+psycopg://u:p@localhost/test"},
                          "mcp": {"tool_secrets": {"hw.key": {"value": "private", "allowed_authors": ["alice"],
                                      "allowed_targets": ["https://example.com/users"]}}}}
-        with patch("src.config.settings.database_url", return_value=configuration["database"]["url"]):
+        with patch("src.config.settings.database_url", return_value=configuration["database"]["url"]), \
+                patch("src.config.settings.pool_options", return_value={}):
             from src.mcp_runtime.app import ManagedHeaderTool
         requests = []
         async def handler(request):

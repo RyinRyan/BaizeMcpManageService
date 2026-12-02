@@ -10,6 +10,8 @@ CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
 DEFAULT_SERVER = {"host": "127.0.0.1", "port": 8000, "log_level": "INFO"}
 DATABASE_FIELDS = ("host", "port", "user", "password", "database")
 BAIZE_FIELDS = ("url", "subscribed", "apiKey")
+POOL_FIELDS = ("pool_size", "max_overflow", "pool_timeout")
+DEFAULT_POOL = {"pool_size": 20, "max_overflow": 20, "pool_timeout": 5}
 
 
 def fetch_config(addresses, namespace, data_id, group, username, password):
@@ -119,11 +121,14 @@ def _database(document):
     section = document.get("database")
     if not isinstance(section, Mapping):
         raise ValueError("Missing configuration section database")
+    pool = _pool(section)
     url = section.get("url")
     if url is not None:
         if not isinstance(url, str) or not url.strip():
             raise ValueError("database.url must be a non-empty string")
-        return {"url": url.strip()}
+        url = url.strip()
+        _reject_pool_in_url(url)
+        return {"url": url, **pool}
     values = {}
     for field in DATABASE_FIELDS:
         value = section.get(field)
@@ -137,7 +142,43 @@ def _database(document):
             raise ValueError(f"database.{field} must be a string")
         else:
             values[field] = value if field == "password" else value.strip()
+    values.update(pool)
     return values
+
+
+def _pool(section):
+    """Validate the optional database.pool_* fields, filling in defaults."""
+    result = {}
+    for field in POOL_FIELDS:
+        value = section.get(field)
+        result[field] = _pool_value(field, DEFAULT_POOL[field] if value is None else value)
+    return result
+
+
+def _pool_value(field, value):
+    label = f"database.{field}"
+    if field == "pool_timeout":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 300:
+            raise ValueError(f"{label} must be a number greater than 0 and at most 300")
+        return value
+    minimum = 1 if field == "pool_size" else 0
+    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= 1000:
+        raise ValueError(f"{label} must be an integer between {minimum} and 1000")
+    return value
+
+
+def _reject_pool_in_url(url):
+    """Refuse pool options in database.url; they must go through database.pool_* instead."""
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import ArgumentError
+    try:
+        query = make_url(url).query
+    except ArgumentError as exc:
+        raise ValueError("database.url must be a valid SQLAlchemy URL") from exc
+    duplicated = sorted(set(query) & set(POOL_FIELDS))
+    if duplicated:
+        raise ValueError("database.url must not contain pool options " + ", ".join(duplicated)
+                         + "; set database.<option> instead")
 
 
 def _baizeagent(document):
@@ -191,3 +232,9 @@ def database_url():
     from sqlalchemy.engine import URL
     return URL.create("postgresql+psycopg", username=database["user"], password=database["password"],
                       host=database["host"], port=database["port"], database=database["database"])
+
+
+def pool_options():
+    """Return the create_engine() keyword arguments for the database connection pool."""
+    database = settings()["database"]
+    return {field: database[field] for field in POOL_FIELDS}
