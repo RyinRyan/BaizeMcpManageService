@@ -9,7 +9,7 @@
 
 ## 1. 验证范围
 
-1. `POST /api_mkt/tool` 新增工具与已有工具同名时返回 400，`message` 为「MCP工具名称已存在，请更换名称后重试」，且不写入同名记录。
+1. `POST /api_mkt/tool` 新增工具与已有工具同名时返回 400，`message` 为「[duplicate name] MCP工具名称已存在，请更换名称后重试」（b0845e0 时为不带前缀的文案，前缀为后续追加），且不写入同名记录。
 2. 通过导入改名、`PUT /api_mkt/tool/{tool_id}` 改名到已有名称时同样被拒绝（400 / 409）。
 3. 同一作者、同一地址（base_url、path、method）的重新导入仍更新原工具，不报重名。
 4. `POST /bz_router/tool` 重复 operationId 返回 409 与同一文案。
@@ -36,6 +36,7 @@
 | V5 | 全量单元测试 | `python -m unittest discover -s tests -v`（完全权限） | `OK` |
 | V6 | 集成验收 | `python tests/integration/market_acceptance.py --base-url http://127.0.0.1:8000` | 未执行 |
 | V7 | 冒烟 | `python main.py` 后访问 `/docs` | 未执行 |
+| V8 | 文案增加 `[duplicate name] ` 前缀后重跑 | V2、V3、V5 同样的命令 | 无输出；7 项与全量均 `OK`，HTTP 响应体 `message` 以 `[duplicate name] ` 开头 |
 
 ## 4. 结果
 
@@ -48,6 +49,7 @@
 | V5 | 通过 | `Ran 69 tests in 7.647s` / `OK (skipped=1)`，跳过项为 `test_database_roundtrip` |
 | V6 | 未执行 | 没有可用的数据库与 Nacos，见第 9 节 |
 | V7 | 未执行 | 同上 |
+| V8 | 通过 | `compileall` 无输出、退出码 0；`Ran 7 tests in 0.738s` / `OK`；`Ran 69 tests in 7.896s` / `OK (skipped=1)`。`test_http_response_carries_duplicate_name_message` 断言的 `message` 为 `[duplicate name] MCP工具名称已存在，请更换名称后重试`（见第 8 节） |
 
 ## 5. 功能模块覆盖
 
@@ -116,10 +118,20 @@
 
       OK (skipped=1)
 
-- HTTP 响应体（`test_http_response_carries_duplicate_name_message` 断言）：
+- HTTP 响应体（`test_http_response_carries_duplicate_name_message` 断言；b0845e0 时为不带前缀的文案，增加前缀后重跑 V8 得到以下结果）：
 
-      POST /api_mkt/tool      -> {"code": 400, "message": "MCP工具名称已存在，请更换名称后重试", "data": null}
-      POST /bz_router/tool    -> {"code": 409, "message": "MCP工具名称已存在，请更换名称后重试", "data": null}
+      POST /api_mkt/tool      -> {"code": 400, "message": "[duplicate name] MCP工具名称已存在，请更换名称后重试", "data": null}
+      POST /bz_router/tool    -> {"code": 409, "message": "[duplicate name] MCP工具名称已存在，请更换名称后重试", "data": null}
+
+- V8（增加前缀后重跑）：
+
+      Ran 7 tests in 0.738s
+
+      OK
+
+      Ran 69 tests in 7.896s
+
+      OK (skipped=1)
 
 ## 9. 遗留与后续验证
 
@@ -134,4 +146,5 @@
 
 | 日期 | 内容 | 提交 |
 |---|---|---|
-| 2026-12-02 | 创建、改名、白泽注册拒绝同名工具并统一文案；新增 7 项用例与验证记录 | 待提交 |
+| 2026-12-02 | 创建、改名、白泽注册拒绝同名工具并统一文案；新增 7 项用例与验证记录 | b0845e0 |
+| 2026-12-02 | 文案前增加 `[duplicate name] ` 前缀；重跑 V2、V3、V5 并记录为 V8 | 待提交 |

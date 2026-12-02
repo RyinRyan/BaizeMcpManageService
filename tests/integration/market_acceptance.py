@@ -89,7 +89,7 @@ class Acceptance(unittest.TestCase):
         self.assertEqual([row["name"] for row in imported], [self.name])
         duplicate = self.rest.post(tools, json=document(self.name, origin, path + "/duplicate"))
         self.assertEqual(duplicate.status_code, 400, duplicate.text[:800])
-        self.assertEqual(duplicate.json()["message"], "MCP工具名称已存在，请更换名称后重试")
+        self.assertEqual(duplicate.json()["message"], "[duplicate name] MCP工具名称已存在，请更换名称后重试")
         tid = imported[0]["id"]
         tool = tools + "/" + tid
         self.assertEqual(self.api("GET", tool, 200)["path"], path)
@@ -163,7 +163,7 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(result, [name])
         duplicate = self.rest.post(collection, json=payload)
         self.assertEqual((duplicate.status_code, duplicate.json()["code"], duplicate.json()["message"]),
-                         (409, 409, "MCP工具名称已存在，请更换名称后重试"), duplicate.text[:800])
+                         (409, 409, "[duplicate name] MCP工具名称已存在，请更换名称后重试"), duplicate.text[:800])
 
         async def anonymous_catalog():
             async with mcp_client(BASE + "/baize/mcp") as client:

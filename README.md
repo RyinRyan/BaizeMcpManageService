@@ -77,9 +77,9 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 | 入口 | 功能 |
 |---|---|
-| /api_mkt/tool、/api_mkt/tool/{tool_id} | 导入 OpenAPI、列举、查询、更新和删除工具。更新保留原工具 ID 和服务绑定。工具名称全局唯一：新增或改名为已存在的名称时返回「MCP工具名称已存在，请更换名称后重试」（导入 400、更新 409）；同一作者按相同地址重新导入视为更新原工具。 |
+| /api_mkt/tool、/api_mkt/tool/{tool_id} | 导入 OpenAPI、列举、查询、更新和删除工具。更新保留原工具 ID 和服务绑定。工具名称全局唯一：新增或改名为已存在的名称时返回「[duplicate name] MCP工具名称已存在，请更换名称后重试」（导入 400、更新 409）；同一作者按相同地址重新导入视为更新原工具。 |
 | /api_mkt/servers、/api_mkt/servers/{server_id} | 创建、查询、列举、修改和删除市场服务及工具绑定。 |
-| /bz_router/tool、/bz_router/tool/{app_id} | 注册和删除白泽应用工具。重复 operationId 返回 409「MCP工具名称已存在，请更换名称后重试」。 |
+| /bz_router/tool、/bz_router/tool/{app_id} | 注册和删除白泽应用工具。重复 operationId 返回 409「[duplicate name] MCP工具名称已存在，请更换名称后重试」。 |
 | /mcp_mkt | 原分支的预留路由，源码未定义实际 HTTP 操作。 |
 | /market/mcp/<endpoint> | 按数据库服务绑定发现及调用工具。例：数据库 endpoint 为 /orders，MCP 地址为 /market/mcp/orders。 |
 | /baize/mcp | 按订阅暴露白泽工具，执行时重新校验订阅、取凭据并处理 Dify 流。 |
