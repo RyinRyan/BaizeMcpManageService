@@ -188,7 +188,10 @@ class RequestDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
     async def test_debug_logs_parameters_without_consuming_request_or_exposing_secrets(self):
         with patch("src.utils.request_diagnostics.logger") as log:
             response = await self.client.post("/echo/200?tag=a&tag=b&api_key=hidden-key",
-                                              json={"value": {"password": "hidden-password", "name": "demo"}})
+                                              json={"value": {"password": "hidden-password", "name": "demo"}},
+                                              headers={"X-User-Id": "demo-user", "X-App-Id": "demo-app",
+                                                       "Authorization": "Bearer hidden-header",
+                                                       "Cookie": "session=hidden-cookie"})
         self.assertEqual(response.json()["value"]["password"], "hidden-password")
         log.debug.assert_called_once()
         raw = log.debug.call_args.args[1]
@@ -196,16 +199,24 @@ class RequestDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((record["method"], record["path"]), ("POST", "/echo/200"))
         self.assertEqual(record["query"], [["tag", "a"], ["tag", "b"], ["api_key", "[REDACTED]"]])
         self.assertEqual(record["body"], {"value": {"password": "[REDACTED]", "name": "demo"}})
+        self.assertEqual(record["headers"], {"x-user-id": "demo-user", "x-app-id": "demo-app"})
+        self.assertNotIn("hidden-header", raw)
+        self.assertNotIn("hidden-cookie", raw)
         self.assertNotIn("hidden-password", raw)
         self.assertEqual(self.failures(), [])
 
     async def test_http_errors_and_unhandled_exception_each_write_one_record(self):
-        self.assertEqual((await self.client.post("/echo/409", json={"value": "conflict"})).status_code, 409)
+        response = await self.client.post("/echo/409", json={"value": "conflict"},
+                                          headers={"x-user-id": "demo-user", "x-app-id": "demo-app",
+                                                   "X-Api-Key": "hidden-key"})
+        self.assertEqual(response.status_code, 409)
         self.assertEqual((await self.client.get("/missing")).status_code, 404)
         self.assertEqual((await self.client.get("/exception")).status_code, 500)
         records = {record["status_code"]: record for record in self.failures()}
         self.assertEqual(set(records), {404, 409, 500})
         self.assertEqual(len(self.failures()), 3)
+        self.assertEqual(records[409]["headers"], {"x-user-id": "demo-user", "x-app-id": "demo-app"})
+        self.assertEqual(records[404]["headers"], {})
         self.assertEqual(records[409]["body"], {"value": "conflict"})
         self.assertEqual(records[500]["exception_type"], "RuntimeError")
         for record in records.values():

@@ -10,6 +10,7 @@ from time import monotonic
 from urllib.parse import parse_qsl
 from uuid import uuid4
 
+from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.utils.common_logger import logger
@@ -17,6 +18,7 @@ from src.utils.constants import TZ_UTC_8
 
 MAX_BODY_BYTES = 64 * 1024
 ERROR_DIRECTORY = Path("logs/request-errors")
+DIAGNOSTIC_HEADERS = ("x-user-id", "x-app-id")
 SENSITIVE_KEYS = (
     "authorization", "cookie", "password", "passwd", "secret", "apikey",
     "token", "credential", "privatekey",
@@ -67,16 +69,18 @@ class RequestDiagnostics:
             return
 
         started = monotonic()
+        headers = Headers(scope=scope)
         record = {
             "request_id": uuid4().hex,
             "time": datetime.now(TZ_UTC_8).isoformat(timespec="milliseconds"),
             "method": scope["method"],
             "path": scope["path"],
+            "headers": {name: headers[name] for name in DIAGNOSTIC_HEADERS if name in headers},
             "query": _form_parameters(scope.get("query_string", b"")),
         }
-        content_type = dict(scope.get("headers", [])).get(b"content-type", b"").split(b";", 1)[0].strip().lower()
-        is_json = content_type == b"application/json" or content_type.endswith(b"+json")
-        is_form = content_type == b"application/x-www-form-urlencoded"
+        content_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        is_json = content_type == "application/json" or content_type.endswith("+json")
+        is_form = content_type == "application/x-www-form-urlencoded"
         body = bytearray()
         complete = False
         oversized = False

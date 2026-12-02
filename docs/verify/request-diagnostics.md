@@ -29,3 +29,7 @@
 | `test_publish_bind_discover_revoke` | 跳过，输出 `requires testing.database_roundtrip: true in config.yaml and a reachable disposable database`，待一次性 PostgreSQL 补验 |
 
 结论为有条件通过。自动化验证覆盖请求诊断和 FastMCP HTTP 链路，接入实际 Nacos 和 PostgreSQL 的主服务冒烟与集成验收待补。
+
+## 请求头白名单补充验证
+
+基线 `3d3f40c`。新增断言覆盖 DEBUG 日志中的 `x-user-id`、`x-app-id`、凭据头排除，以及失败 JSON 的相同白名单和请求头缺省场景。首次运行缺少 Loguru 和 httpx2，按 requirements.txt 安装依赖后重跑全套测试，结果为 `Ran 57 tests`、`OK (skipped=1)`。编译与差异检查通过，数据库往返和企业环境集成的限制见上表。
