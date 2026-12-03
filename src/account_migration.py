@@ -5,6 +5,7 @@ from sqlalchemy import case, select, text, union, update
 from src.database.table.baize_table import BaizeServerUsage, BaizeTool
 from src.database.table.mcp_crud import McpMarketUsage, McpServer, McpTool
 from src.utils.common_logger import logger
+from src.utils.constants import TZ_SHANGHAI
 
 COLUMNS = (McpTool.author, McpServer.author, BaizeTool.author,
            McpMarketUsage.user_id, BaizeServerUsage.user_id)
@@ -93,10 +94,11 @@ def start_scheduler(config):
     if not config.get("url"):
         return None
     from apscheduler.schedulers.background import BackgroundScheduler
+    from apscheduler.triggers.cron import CronTrigger
 
-    scheduler = BackgroundScheduler(timezone="Asia/Shanghai")
-    scheduler.add_job(run_migration, "cron", id="account_migration", hour=config["hour"],
-                      minute=0, args=[config["url"]], max_instances=1, coalesce=True,
-                      misfire_grace_time=3600)
+    scheduler = BackgroundScheduler(timezone=TZ_SHANGHAI)
+    trigger = CronTrigger.from_crontab(config["cron"], timezone=TZ_SHANGHAI)
+    scheduler.add_job(run_migration, trigger, id="account_migration", args=[config["url"]],
+                      max_instances=1, coalesce=True, misfire_grace_time=3600)
     scheduler.start()
     return scheduler

@@ -14,6 +14,7 @@ DATABASE_FIELDS = ("host", "port", "user", "password", "database")
 BAIZE_FIELDS = ("url", "subscribed", "apiKey")
 POOL_FIELDS = ("pool_size", "max_overflow", "pool_timeout")
 DEFAULT_POOL = {"pool_size": 20, "max_overflow": 20, "pool_timeout": 5}
+DEFAULT_ACCOUNT_MIGRATION_CRON = "0 2 * * *"
 
 
 def fetch_config(addresses, namespace, data_id, group, username, password):
@@ -68,9 +69,7 @@ def _account_migration(config, document):
     section = config.get("account_migration", {})
     if not isinstance(section, Mapping):
         raise ValueError("account_migration must be a mapping")
-    hour = section.get("hour", 2)
-    if type(hour) is not int or not 0 <= hour <= 23:
-        raise ValueError("account_migration.hour must be between 0 and 23")
+    cron = _account_migration_cron(section.get("cron", DEFAULT_ACCOUNT_MIGRATION_CRON))
     remote = document.get("account_migration", {})
     if not isinstance(remote, Mapping):
         raise ValueError("account_migration must be a mapping")
@@ -78,7 +77,21 @@ def _account_migration(config, document):
     if not isinstance(url, str) or (url and (urlsplit(url).scheme not in {"http", "https"}
                                              or not urlsplit(url).hostname)):
         raise ValueError("account_migration.url must be a full HTTP endpoint")
-    return {"hour": hour, "url": url}
+    return {"cron": cron, "url": url}
+
+
+def _account_migration_cron(value):
+    """Validate the 5-field crontab expression that schedules account migration."""
+    label = "account_migration.cron must be a 5-field cron expression such as 0 2 * * *"
+    if not isinstance(value, str) or len(value.split()) != 5:
+        raise ValueError(label)
+    from apscheduler.triggers.cron import CronTrigger
+    from src.utils.constants import TZ_SHANGHAI
+    try:
+        CronTrigger.from_crontab(value, timezone=TZ_SHANGHAI)
+    except ValueError as exc:
+        raise ValueError(f"{label} ({exc})") from None
+    return " ".join(value.split())
 
 
 def _tool_secrets(document):

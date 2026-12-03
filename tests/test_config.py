@@ -54,15 +54,21 @@ mcp:
 
     def test_account_migration_config(self):
         config = local_config()
-        self.assertEqual(load_settings(config)["account_migration"], {"hour": 2, "url": ""})
+        self.assertEqual(load_settings(config)["account_migration"], {"cron": "0 2 * * *", "url": ""})
         config["account_migration"] = {"url": "invalid"}
         with self.assertRaisesRegex(ValueError, "account_migration.url"):
             load_settings(config)
         config["account_migration"]["url"] = "https://example.invalid/lookup"
-        self.assertEqual(load_settings(config)["account_migration"]["hour"], 2)
-        config["account_migration"]["hour"] = 24
-        with self.assertRaisesRegex(ValueError, "account_migration.hour"):
-            load_settings(config)
+        self.assertEqual(load_settings(config)["account_migration"]["cron"], "0 2 * * *")
+        config["account_migration"]["cron"] = "  30   4  *  *  1-5 "
+        self.assertEqual(load_settings(config)["account_migration"]["cron"], "30 4 * * 1-5")
+        config["account_migration"]["cron"] = "0 2 * * SUN"  # weekday names are case-insensitive
+        self.assertEqual(load_settings(config)["account_migration"]["cron"], "0 2 * * SUN")
+        for bad in ("* * *", "0 2 * * * *", "60 2 * * *", "0 25 * * *", "0 2 * * 8", "x 2 * * *",
+                    "@daily", "", 2, None):
+            config["account_migration"]["cron"] = bad
+            with self.subTest(cron=bad), self.assertRaisesRegex(ValueError, "account_migration.cron must be"):
+                load_settings(config)
 
     def test_remote_url_and_schedule(self):
         import yaml
@@ -71,10 +77,10 @@ mcp:
         remote = local_config()
         remote["account_migration"] = {"url": "https://example.invalid/lookup"}
         fetch = Mock(return_value=yaml.safe_dump(remote))
-        self.assertEqual(load_settings(config, fetch)["account_migration"]["hour"], 2)
-        config["account_migration"] = {"hour": 3}
+        self.assertEqual(load_settings(config, fetch)["account_migration"]["cron"], "0 2 * * *")
+        config["account_migration"] = {"cron": "*/15 9-18 * * mon-fri"}
         self.assertEqual(load_settings(config, fetch)["account_migration"],
-                         {"hour": 3, "url": "https://example.invalid/lookup"})
+                         {"cron": "*/15 9-18 * * mon-fri", "url": "https://example.invalid/lookup"})
 
     def test_local_file_values(self):
         fetch = Mock()

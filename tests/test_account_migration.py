@@ -1,11 +1,14 @@
 import unittest
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 import httpx
+from apscheduler.triggers.cron import CronTrigger
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from src.account_migration import COLUMNS, migrate, migrate_if_available, start_scheduler
 from src.database.table import baize_table, mcp_crud
+from src.utils.constants import TZ_UTC_8
 
 
 class MigrationTests(unittest.TestCase):
@@ -61,11 +64,33 @@ class MigrationTests(unittest.TestCase):
 
     def test_scheduler(self):
         self.assertIsNone(start_scheduler({}))
-        scheduler = start_scheduler({"hour": 2, "url": "https://example.invalid"})
+        scheduler = start_scheduler({"cron": "0 2 * * *", "url": "https://example.invalid"})
         try:
             job = scheduler.get_job("account_migration")
-            self.assertEqual(job.next_run_time.hour, 2)
+            self.assertIsInstance(job.trigger, CronTrigger)
+            self.assertEqual((job.next_run_time.hour, job.next_run_time.minute), (2, 0))
             self.assertEqual(str(job.next_run_time.tzinfo), "Asia/Shanghai")
             self.assertEqual(job.max_instances, 1)
+        finally:
+            scheduler.shutdown()
+
+    def test_scheduler_cron_fields_control_schedule(self):
+        # minute step, hour range and weekday come from the expression, not from a fixed hour
+        scheduler = start_scheduler({"cron": "*/15 9-18 * * mon-fri", "url": "https://example.invalid"})
+        try:
+            trigger = scheduler.get_job("account_migration").trigger
+            first = trigger.get_next_fire_time(None, datetime(2026, 12, 4, 18, 40, tzinfo=TZ_UTC_8))  # Friday
+            self.assertEqual((first.isoweekday(), first.hour, first.minute), (5, 18, 45))
+            second = trigger.get_next_fire_time(None, first + timedelta(seconds=1))
+            self.assertEqual((second.isoweekday(), second.hour, second.minute), (1, 9, 0))  # next Monday
+        finally:
+            scheduler.shutdown()
+
+    def test_scheduler_cron_day_and_month(self):
+        scheduler = start_scheduler({"cron": "30 4 1 1 *", "url": "https://example.invalid"})
+        try:
+            trigger = scheduler.get_job("account_migration").trigger
+            fire = trigger.get_next_fire_time(None, datetime(2026, 12, 3, 10, 0, tzinfo=TZ_UTC_8))
+            self.assertEqual((fire.year, fire.month, fire.day, fire.hour, fire.minute), (2027, 1, 1, 4, 30))
         finally:
             scheduler.shutdown()

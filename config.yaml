@@ -24,9 +24,10 @@ nacos:
   data_id: MCPMagenementService-prod.yaml
   environment: prod
 
-# 所有实例使用相同的触发小时（北京时间）。
+# 工号切换任务的触发时间：标准 5 段 cron 表达式（分 时 日 月 周），按北京时间解释。
+# 所有实例使用相同的表达式；修改后重启生效。
 account_migration:
-  hour: 2
+  cron: "0 2 * * *"
 
 # 填写 Textwise 根地址，重启生效。本地非空值优先；留空时使用 Nacos 中的同名配置。
 textwise:
