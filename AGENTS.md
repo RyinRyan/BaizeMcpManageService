@@ -5,7 +5,7 @@
 ## 项目概览
 
 - 单进程 FastMCP 4 服务：管理 REST API 与两套 MCP 应用共用同一端口、同一 PostgreSQL 数据库（六张表）。
-- 入口 `main.py`：读取 `config.yaml`（可选 Nacos）→ `setup_logging` → `uvicorn.run(create_app(), log_config=None)`。
+- 入口 `main.py`：读取 `config.yaml` 的引导配置并拉取 Nacos 配置 → `setup_logging` → `uvicorn.run(create_app(), log_config=None)`。
 - 部署形态：在主机上以 `./app.sh` 或 `python main.py` 直接运行，不使用 Docker；日志只写 stderr，不落文件。
 - Python 3.11+（fastmcp 4.2.6、fastapi、uvicorn 等均要求 Python >=3.11）。依赖以 `requirements.txt` 为准，全部可从公共 PyPI 取得 wheel；使用企业源时需确认其已同步这些版本。
 
@@ -41,10 +41,14 @@
 
 ### 配置
 
-1. 程序只读 `config.yaml`，不读环境变量。`server`、`testing`、`nacos` 段永远来自本地文件；`nacos.enabled: true` 时 `database` 与 `mcp.baizeagent` 来自 Nacos，远程配置为空或非法直接报错，不回退本地值。
-2. 新增配置项：在 `settings.py` 给出默认值与类型校验（非法值抛 `ValueError`，信息带完整字段名，如 `server.port must be an integer between 1 and 65535`），在 `tests/test_config.py` 补用例，并同步 README 的配置表。
-3. 账号、密码、apiKey、真实地址一律不得写入仓库；`config.yaml` 只放非敏感值，`.env*` 已被 `.gitignore` 忽略。
-4. 配置在进程首次读取时加载一次，修改后重启生效；不要引入热加载或第二个配置源。
+1. 程序只读 `config.yaml`，不读环境变量。配置在进程首次读取时加载一次，修改后重启生效；不要引入热加载或第三个配置源。
+2. config.yaml 与 Nacos 按数据类别固定拆分，各管一类，互不重叠，来源不随任何开关改变：
+   - 本地 `config.yaml` 随部署包发布，只承载进程引导配置：`server`、`testing`、`nacos` 三段。
+   - 其余段落描述部署环境的值，只来自 Nacos：`database`、`mcp`、`textwise`、`account_migration`。远程配置为空或非法直接报错，不回退本地值；Nacos 不可达时服务无法启动。
+   - 同一项配置只能在一个来源中声明。Nacos 管理的段落不得出现在 `config.yaml` 中，即使作为占位值；也不得提供「本地优先」「Nacos 兜底」或按字段分别取值的开关。
+3. 配置项面向数据类别而非业务场景：按「值是什么」命名和分组（如服务地址、数据库、调度时间），不按「哪个功能使用它」拆分。同一个值被多处使用时只声明一次，各处引用同一个键；新增配置项前先确认是否已有同值的键，有则复用，不再新增副本。
+4. 新增配置项：先按第 2 条判定它属于哪一类，再在 `settings.py` 给出默认值与类型校验（非法值抛 `ValueError`，信息带完整字段名，如 `server.port must be an integer between 1 and 65535`），在 `tests/test_config.py` 补用例，并在 README 对应的配置表中登记：引导配置登记在「config.yaml 配置」表，其余登记在「Nacos 配置」表及示例中。
+5. 账号、密码、apiKey、真实地址一律不得写入仓库，它们只属于 Nacos 中的段落；`.env*` 已被 `.gitignore` 忽略。
 
 ### 日志
 

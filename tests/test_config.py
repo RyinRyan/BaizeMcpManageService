@@ -3,22 +3,57 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import yaml
+
 from src.config.settings import load_config, load_settings
 
 
 def local_config():
+    """config.yaml content: only the bootstrap sections, everything else is delivered by Nacos."""
+    return {"server": {"host": "0.0.0.0", "port": 9000, "log_level": "debug"},
+            "nacos": {"server_addresses": "n", "data_id": "service"}}
+
+
+def remote_document():
+    """The document Nacos delivers for a complete deployment."""
     return {
-        "server": {"host": "0.0.0.0", "port": 9000, "log_level": "debug"},
-        "database": {"url": "postgresql+psycopg://local"},
+        "database": {"url": "postgresql+psycopg://remote"},
         "mcp": {"baizeagent": {"url": "https://dify.local/v1", "subscribed": "https://id.local/sub",
                                "apiKey": "https://id.local/key"}},
     }
 
 
+def load(config, remote=None, fetch=None):
+    """Call load_settings() with a Nacos stub that delivers `remote`."""
+    stub = fetch if fetch is not None else Mock(return_value=yaml.safe_dump(
+        remote_document() if remote is None else remote))
+    return load_settings(config, stub)
+
+
 class ConfigTests(unittest.TestCase):
-    def test_managed_header_secrets_from_nacos_and_validation(self):
+    def test_sources_are_split_by_section(self):
         config = local_config()
-        config["nacos"] = {"enabled": True, "server_addresses": "n", "data_id": "service"}
+        # Sections owned by Nacos are ignored when they also appear in config.yaml.
+        config.update({"database": {"url": "postgresql+psycopg://local"},
+                       "textwise": {"url": "https://local.example"},
+                       "account_migration": {"url": "https://local.example/lookup", "cron": "0 3 * * *"},
+                       "mcp": {"baizeagent": {"url": "u", "subscribed": "s", "apiKey": "k"}}})
+        result = load(config)
+        self.assertEqual(result["server"], {"host": "0.0.0.0", "port": 9000, "log_level": "debug"})
+        self.assertEqual(result["database"]["url"], "postgresql+psycopg://remote")
+        self.assertEqual(result["textwise"], {"url": ""})
+        self.assertEqual(result["account_migration"], {"cron": "0 2 * * *", "url": ""})
+        self.assertEqual(result["mcp"]["baizeagent"]["apiKey"], "https://id.local/key")
+
+    def test_nacos_is_always_consulted(self):
+        fetch = Mock(return_value=yaml.safe_dump(remote_document()))
+        load_settings(local_config(), fetch)
+        fetch.assert_called_once_with("n", "", "service", "DEFAULT_GROUP", None, None)
+        for config in ({"server": {}}, {"nacos": None}, {"nacos": "n:8848"}):
+            with self.subTest(config=config), self.assertRaises(ValueError):
+                load_settings(config, Mock())
+
+    def test_managed_header_secrets_from_nacos_and_validation(self):
         payload = """database: {url: 'postgresql+psycopg://remote'}
 mcp:
   baizeagent: {url: u, subscribed: s, apiKey: k}
@@ -28,123 +63,93 @@ mcp:
       allowed_authors: [alice]
       allowed_targets: ['https://example.com/users']
 """
-        result = load_settings(config, Mock(return_value=payload))
+        result = load_settings(local_config(), Mock(return_value=payload))
         self.assertEqual(result["mcp"]["tool_secrets"]["hw.key"]["value"], "secret")
         with self.assertRaisesRegex(ValueError, "allowed_authors"):
-            load_settings(config, Mock(return_value=payload.replace("[alice]", "alice")))
+            load_settings(local_config(), Mock(return_value=payload.replace("[alice]", "alice")))
 
-    def test_textwise_service_url(self):
-        config = local_config()
-        self.assertEqual(load_settings(config)["textwise"]["url"], "")
-        config["textwise"] = {"url": "https://directory.example"}
-        self.assertEqual(load_settings(config)["textwise"], config["textwise"])
-        config["textwise"]["url"] = "relative"
+    def test_textwise_url_comes_from_nacos(self):
+        self.assertEqual(load(local_config())["textwise"], {"url": ""})
+        remote = {**remote_document(), "textwise": {"url": "https://directory.example"}}
+        self.assertEqual(load(local_config(), remote)["textwise"], {"url": "https://directory.example"})
+        remote["textwise"] = {"url": "relative"}
         with self.assertRaisesRegex(ValueError, "textwise.url"):
-            load_settings(config)
-
-    def test_textwise_local_override_and_nacos_fallback(self):
-        import yaml
-        config = local_config()
-        remote = yaml.safe_dump({**config, "textwise": {"url": "https://remote.example"}})
-        config["nacos"] = {"enabled": True, "server_addresses": "n", "data_id": "service"}
-        config["textwise"] = {"url": ""}
-        self.assertEqual(load_settings(config, Mock(return_value=remote))["textwise"]["url"], "https://remote.example")
-        config["textwise"]["url"] = "https://local.example"
-        self.assertEqual(load_settings(config, Mock(return_value=remote))["textwise"], config["textwise"])
+            load(local_config(), remote)
 
     def test_account_migration_config(self):
-        config = local_config()
-        self.assertEqual(load_settings(config)["account_migration"], {"cron": "0 2 * * *", "url": ""})
-        config["account_migration"] = {"url": "invalid"}
+        remote = remote_document()
+        self.assertEqual(load(local_config(), remote)["account_migration"], {"cron": "0 2 * * *", "url": ""})
+        remote["account_migration"] = {"url": "invalid"}
         with self.assertRaisesRegex(ValueError, "account_migration.url"):
-            load_settings(config)
-        config["account_migration"]["url"] = "https://example.invalid/lookup"
-        self.assertEqual(load_settings(config)["account_migration"]["cron"], "0 2 * * *")
-        config["account_migration"]["cron"] = "  30   4  *  *  1-5 "
-        self.assertEqual(load_settings(config)["account_migration"]["cron"], "30 4 * * 1-5")
-        config["account_migration"]["cron"] = "0 2 * * SUN"  # weekday names are case-insensitive
-        self.assertEqual(load_settings(config)["account_migration"]["cron"], "0 2 * * SUN")
+            load(local_config(), remote)
+        remote["account_migration"] = {"url": "https://example.invalid/lookup"}
+        self.assertEqual(load(local_config(), remote)["account_migration"]["cron"], "0 2 * * *")
+        remote["account_migration"]["cron"] = "  30   4  *  *  1-5 "
+        self.assertEqual(load(local_config(), remote)["account_migration"]["cron"], "30 4 * * 1-5")
+        remote["account_migration"]["cron"] = "0 2 * * SUN"  # weekday names are case-insensitive
+        self.assertEqual(load(local_config(), remote)["account_migration"]["cron"], "0 2 * * SUN")
         for bad in ("* * *", "0 2 * * * *", "60 2 * * *", "0 25 * * *", "0 2 * * 8", "x 2 * * *",
                     "@daily", "", 2, None):
-            config["account_migration"]["cron"] = bad
+            remote["account_migration"]["cron"] = bad
             with self.subTest(cron=bad), self.assertRaisesRegex(ValueError, "account_migration.cron must be"):
-                load_settings(config)
+                load(local_config(), remote)
+        remote["account_migration"] = ["not", "a", "mapping"]
+        with self.assertRaisesRegex(ValueError, "account_migration must be a mapping"):
+            load(local_config(), remote)
 
-    def test_remote_url_and_schedule(self):
-        import yaml
-        config = local_config()
-        config["nacos"] = {"enabled": True, "server_addresses": "n", "data_id": "service"}
-        remote = local_config()
-        remote["account_migration"] = {"url": "https://example.invalid/lookup"}
-        fetch = Mock(return_value=yaml.safe_dump(remote))
-        self.assertEqual(load_settings(config, fetch)["account_migration"]["cron"], "0 2 * * *")
-        config["account_migration"] = {"cron": "*/15 9-18 * * mon-fri"}
-        self.assertEqual(load_settings(config, fetch)["account_migration"],
-                         {"cron": "*/15 9-18 * * mon-fri", "url": "https://example.invalid/lookup"})
-
-    def test_local_file_values(self):
-        fetch = Mock()
-        result = load_settings(local_config(), fetch)
-        fetch.assert_not_called()
-        self.assertEqual(result["server"], {"host": "0.0.0.0", "port": 9000, "log_level": "debug"})
-        self.assertEqual(result["database"]["url"], "postgresql+psycopg://local")
-        self.assertEqual(result["mcp"]["baizeagent"]["apiKey"], "https://id.local/key")
-
-    def test_local_database_fields(self):
-        config = local_config()
-        config["database"] = {"host": "db", "port": 5432, "user": "svc", "password": "a@b",
+    def test_database_fields_from_nacos(self):
+        remote = remote_document()
+        remote["database"] = {"host": "db", "port": 5432, "user": "svc", "password": "a@b",
                               "database": "baize"}
-        result = load_settings(config)
-        self.assertEqual(result["database"]["password"], "a@b")
-        self.assertEqual(result["database"]["port"], 5432)
-        self.assertEqual(result["database"]["host"], "db")
+        result = load(local_config(), remote)["database"]
+        self.assertEqual(result["password"], "a@b")
+        self.assertEqual(result["port"], 5432)
+        self.assertEqual(result["host"], "db")
 
     def test_pool_defaults_and_overrides(self):
-        result = load_settings(local_config())["database"]
+        result = load(local_config())["database"]
         self.assertEqual({field: result[field] for field in ("pool_size", "max_overflow", "pool_timeout")},
                          {"pool_size": 20, "max_overflow": 20, "pool_timeout": 5})
-        config = local_config()
-        config["database"].update(pool_size=5, max_overflow=0, pool_timeout=2.5)
-        result = load_settings(config)["database"]
+        remote = remote_document()
+        remote["database"].update(pool_size=5, max_overflow=0, pool_timeout=2.5)
+        result = load(local_config(), remote)["database"]
         self.assertEqual((result["pool_size"], result["max_overflow"], result["pool_timeout"]), (5, 0, 2.5))
-        config["database"] = {"host": "db", "port": 5432, "user": "svc", "password": "a", "database": "b",
+        remote["database"] = {"host": "db", "port": 5432, "user": "svc", "password": "a", "database": "b",
                               "pool_size": None, "max_overflow": 8}
-        result = load_settings(config)["database"]
+        result = load(local_config(), remote)["database"]
         self.assertEqual((result["pool_size"], result["max_overflow"], result["pool_timeout"]), (20, 8, 5))
 
     def test_pool_values_are_validated(self):
         for field, bad in (("pool_size", 0), ("pool_size", "10"), ("pool_size", True),
                            ("max_overflow", -1), ("max_overflow", 2.5),
                            ("pool_timeout", 0), ("pool_timeout", "5"), ("pool_timeout", True)):
-            config = local_config()
-            config["database"][field] = bad
+            remote = remote_document()
+            remote["database"][field] = bad
             with self.subTest(field=field, bad=bad), \
                     self.assertRaisesRegex(ValueError, f"database.{field} must be"):
-                load_settings(config)
+                load(local_config(), remote)
 
     def test_pool_options_in_url_are_rejected(self):
-        config = local_config()
-        config["database"]["url"] = "postgresql+psycopg://local?pool_size=50&pool_timeout=1"
+        remote = remote_document()
+        remote["database"]["url"] = "postgresql+psycopg://local?pool_size=50&pool_timeout=1"
         with self.assertRaisesRegex(ValueError, "must not contain pool options pool_size, pool_timeout"):
-            load_settings(config)
-        config["database"]["url"] = "not a url"
+            load(local_config(), remote)
+        remote["database"]["url"] = "not a url"
         with self.assertRaisesRegex(ValueError, "database.url must be a valid SQLAlchemy URL"):
-            load_settings(config)
+            load(local_config(), remote)
 
     def test_nacos_delivers_pool_options(self):
         fetch = Mock(return_value="database: {url: 'postgresql+psycopg://remote', pool_size: 30, max_overflow: 5, "
                                   "pool_timeout: 10}\nmcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}\n")
-        config = local_config()
-        config["nacos"] = {"enabled": True, "server_addresses": "n", "data_id": "service"}
-        database = load_settings(config, fetch)["database"]
+        database = load_settings(local_config(), fetch)["database"]
         self.assertEqual((database["pool_size"], database["max_overflow"], database["pool_timeout"]), (30, 5, 10))
 
     def test_engine_uses_configured_pool(self):
         import importlib
-        configuration = local_config()
-        configuration["database"].update(pool_size=7, max_overflow=3, pool_timeout=1.5)
-        with patch("src.config.settings.database_url", return_value=configuration["database"]["url"]), \
-                patch("src.config.settings.settings", return_value=load_settings(configuration)):
+        remote = remote_document()
+        remote["database"].update(pool_size=7, max_overflow=3, pool_timeout=1.5)
+        with patch("src.config.settings.database_url", return_value=remote["database"]["url"]), \
+                patch("src.config.settings.settings", return_value=load(local_config(), remote)):
             conn = importlib.reload(importlib.import_module("src.database.conn"))
         conn.engine.dispose()
         pool = conn.engine.pool
@@ -158,7 +163,7 @@ mcp:
   baizeagent: {url: 'https://dify.example/v1', subscribed: 'https://id.example/sub', apiKey: 'https://id.example/key'}
 """)
         config = local_config()
-        config["nacos"] = {"enabled": True, "server_addresses": "n:8848", "namespace": "ns",
+        config["nacos"] = {"server_addresses": "n:8848", "namespace": "ns",
                            "data_id": "MCPMagenementService-test.yaml"}
         result = load_settings(config, fetch)
         fetch.assert_called_once_with("n:8848", "ns", "MCPMagenementService-test.yaml", "DEFAULT_GROUP", None, None)
@@ -169,40 +174,40 @@ mcp:
 
     def test_data_id_from_environment(self):
         config = local_config()
-        config["nacos"] = {"enabled": True, "server_addresses": "n", "environment": "prod"}
+        config["nacos"] = {"server_addresses": "n", "environment": "prod"}
         fetch = Mock(return_value="database: {url: 'postgresql+psycopg://remote'}\n"
                                   "mcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}\n")
         load_settings(config, fetch)
         fetch.assert_called_once_with("n", "", "MCPMagenementService-prod.yaml", "DEFAULT_GROUP", None, None)
 
     def test_bad_remote_document_does_not_fall_back(self):
-        config = local_config()
-        config["nacos"] = {"enabled": True, "server_addresses": "n", "data_id": "service"}
         for payload in ("", "database: [", "mcp: {}"):
             with self.subTest(payload=payload), self.assertRaises(ValueError):
-                load_settings(config, Mock(return_value=payload))
+                load_settings(local_config(), Mock(return_value=payload))
+        # config.yaml cannot stand in for a section that Nacos fails to deliver.
+        config = local_config()
+        config["database"] = {"url": "postgresql+psycopg://local"}
+        with self.assertRaisesRegex(ValueError, "Missing configuration section database"):
+            load_settings(config, Mock(return_value="mcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}\n"))
 
     def test_missing_values_fail(self):
-        config = local_config()
-        del config["mcp"]["baizeagent"]["apiKey"]
+        remote = remote_document()
+        del remote["mcp"]["baizeagent"]["apiKey"]
         with self.assertRaisesRegex(ValueError, "mcp.baizeagent.apiKey"):
-            load_settings(config)
-        config = local_config()
-        config["database"] = {"host": "db"}
+            load(local_config(), remote)
+        remote = remote_document()
+        remote["database"] = {"host": "db"}
         with self.assertRaisesRegex(ValueError, "database.port"):
-            load_settings(config)
-        config = local_config()
-        config["nacos"] = {"enabled": True, "server_addresses": "n"}
+            load(local_config(), remote)
         with self.assertRaisesRegex(ValueError, "nacos.data_id"):
-            load_settings(config, Mock())
+            load_settings({"nacos": {"server_addresses": "n"}}, Mock())
 
     def test_config_file_is_loaded(self):
-        payload = ("database: {url: 'postgresql+psycopg://file'}\n"
-                   "mcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}\n")
+        payload = "server: {host: 127.0.0.1}\nnacos: {server_addresses: n, data_id: service}\n"
         with patch.object(Path, "is_file", return_value=True), \
                 patch.object(Path, "read_text", return_value=payload):
-            result = load_settings(load_config())
-        self.assertEqual(result["database"]["url"], "postgresql+psycopg://file")
+            result = load_settings(load_config(), Mock(return_value=yaml.safe_dump(remote_document())))
+        self.assertEqual(result["database"]["url"], "postgresql+psycopg://remote")
         self.assertEqual(result["server"]["host"], "127.0.0.1")
 
     def test_invalid_yaml_file_fails(self):
@@ -213,10 +218,11 @@ mcp:
 
     def test_repository_config_keeps_secrets_in_nacos(self):
         config = load_config()
-        self.assertNotIn("database", config)
-        self.assertNotIn("mcp", config)
+        # Sections owned by Nacos are not declared in the repository file at all.
+        for section in ("database", "mcp", "textwise", "account_migration"):
+            self.assertNotIn(section, config)
         nacos = config["nacos"]
-        self.assertTrue(nacos["enabled"])
+        self.assertNotIn("enabled", nacos)
         self.assertNotIn("username", nacos)
         self.assertNotIn("password", nacos)
 

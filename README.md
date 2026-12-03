@@ -22,19 +22,19 @@ config.yaml 只保留监听地址、日志级别和 Nacos 引导参数；数据�
 
 ## 配置与数据库
 
-config.yaml 只保存非敏感配置，不再读取环境变量；敏感配置统一由 Nacos 下发，不写入仓库。
+配置按来源固定拆分，互不重叠：config.yaml 只保存进程引导配置（server、testing、nacos 三段），不读取环境变量；数据库、白泽服务、Textwise 地址、工号切换等部署环境的值只来自 Nacos，不写入仓库，也不在 config.yaml 中重复声明。同一项配置只有一个来源，不按开关切换，也没有本地回退。
 
 | config.yaml 配置 | 内容 |
 |---|---|
 | server.host、server.port | 服务监听地址和端口，默认 127.0.0.1:8000；需要供其他机器访问时 host 改为 0.0.0.0。 |
 | server.log_level | 日志级别，默认 INFO；可选 TRACE、DEBUG、INFO、SUCCESS、WARNING、ERROR、CRITICAL，大小写均可，同时作用于 loguru 与标准 logging。 |
-| nacos.enabled | 设为 true 时从 Nacos 读取 database 与 mcp.baizeagent。 |
-| nacos.server_addresses | Nacos 地址，如 nacos.example.invalid:8848。 |
+| testing.database_roundtrip | 默认 false；为 true 时 `tests/test_database_roundtrip.py` 会在 Nacos 指向的数据库中建表并写入测试数据，只对一次性测试库开启。 |
+| nacos.server_addresses | Nacos 地址，如 nacos.example.invalid:8848。服务启动时必须能访问，否则无法启动。 |
 | nacos.namespace | Nacos 命名空间 ID。 |
 | nacos.group | 配置分组，默认 DEFAULT_GROUP。 |
 | nacos.data_id、nacos.environment | data_id 优先；未配置时按 MCPMagenementService-{environment}.yaml 生成（保留原拼写）。 |
 
-Nacos 中的配置文档包含以下配置项：
+Nacos 中的配置文档包含以下配置项，这些段落只能配置在 Nacos 中：
 
 | Nacos 配置 | 内容 |
 |---|---|
@@ -44,11 +44,18 @@ Nacos 中的配置文档包含以下配置项：
 | mcp.baizeagent.url | Dify API 根地址，包含现网要求的 /v1 等前缀。 |
 | mcp.baizeagent.subscribed | 用户订阅查询地址，沿用 userId、type 参数和 data 列表响应。 |
 | mcp.baizeagent.apiKey | 应用凭据查询地址，沿用 difyAppId、userId、type 参数和 data 字段。 |
+| mcp.tool_secrets | 托管 Header 的凭据、允许的作者与目标地址，结构见「工具托管 Header」。 |
+| textwise.url | Textwise 服务根地址，用于返回作者展示名，见「市场作者展示」。留空则返回原始工号。 |
+| account_migration.url | 工号切换的换号接口完整地址，见「工号切换」。留空则不注册任务。 |
+| account_migration.cron | 工号切换的触发时间，可选，默认 `0 2 * * *`（每天 02:00，北京时间），与 url 同属 account_migration 段。 |
 
 Nacos 中的配置文档示例（值由部署环境填写）：
 
     textwise:
       url: "https://textwise.example.invalid"  # 替换为同环境服务根地址
+    account_migration:
+      url: <换号接口完整地址>
+      cron: "0 2 * * *"  # 可选，标准 5 段 cron 表达式，北京时间
     database:
       host: <数据库地址>
       port: 5432
@@ -67,7 +74,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 也可以用一条 database.url 连接串代替 database 下的 host/port/user/password/database。
 
-该 Nacos 无鉴权，不需要 nacos.username、nacos.password。server、testing 与 nacos 段始终取自本地 config.yaml；开启 Nacos 后其中的 database 和 mcp.baizeagent 生效。远程 YAML 为空、YAML 非法或缺少 database、mcp.baizeagent 字段时会直接报错，不会回退到本地值。本地联调可临时关闭 nacos.enabled，并在 config.yaml 增加 database 与 mcp.baizeagent 段，但不要把真实凭据提交到仓库。应用调用凭据仍按用户和应用实时查询。入口应沿用能验证并覆盖身份头的网关。企业 CA 安装到宿主机信任链。程序正常启动不自动建表。复用 t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage 六张表。全新空测试库可在 config.yaml 与 Nacos 指好数据库后执行 python -m src.database.init_test_db 显式建表。
+该 Nacos 无鉴权，不需要 nacos.username、nacos.password。server、testing 与 nacos 段只取自本地 config.yaml；database、mcp、textwise、account_migration 段只取自 Nacos。远程 YAML 为空、YAML 非法或缺少 database、mcp.baizeagent 字段时会直接报错，config.yaml 中的同名段不能替代。Nacos 不可达时服务无法启动。应用调用凭据仍按用户和应用实时查询。入口应沿用能验证并覆盖身份头的网关。企业 CA 安装到宿主机信任链。程序正常启动不自动建表。复用 t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage 六张表。全新空测试库可在 Nacos 中指好数据库后执行 python -m src.database.init_test_db 显式建表。
 
 ## 日志
 
@@ -94,7 +101,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 ## 源码入口
 
-- main.py、app.sh、src/config/settings.py、src/mcp_runtime/app.py：进程入口、config.yaml 与可选 Nacos 配置加载、两套 MCP 应用、REST 挂载及生命周期。
+- main.py、app.sh、src/config/settings.py、src/mcp_runtime/app.py：进程入口、config.yaml 引导配置与 Nacos 配置加载、两套 MCP 应用、REST 挂载及生命周期。
 - pack.py：把 git 跟踪的文件归档为 dist/<仓库名>-<时间戳>.zip，仅用标准库与 git。
 - src/utils/common_logger.py：loguru 统一日志出口，拦截标准 logging 并为每行加 UTC+8 时间戳。
 - AGENTS.md、docs/design、docs/verify：开发规范、验证规范，以及需求设计文档与验证文档的归档；改动前先读 AGENTS.md。
@@ -130,7 +137,7 @@ parameters:
     x-baize-managed-value: "${secret:hw.key}"
 ```
 
-在 Nacos 配置中的 `mcp` 段配置（关闭 Nacos 时为本地 `config.yaml`）：
+在 Nacos 配置的 `mcp` 段配置：
 
 ```yaml
 mcp:
@@ -146,7 +153,7 @@ mcp:
 
 ### 工号切换
 
-所有副本沿用相同启动命令及配置。在 Nacos 中设置 account_migration.url 为完整换号接口地址，重启后每个进程都会注册任务。未设置地址时跳过注册。关闭 Nacos 时将 url 写入本地 config.yaml 的 account_migration 段。触发时间取同一份 config.yaml 的 account_migration.cron，为标准 5 段 cron 表达式（分 时 日 月 周），按北京时间解释，默认 `0 2 * * *`（每天 02:00）；表达式在启动时校验，非法值报 `account_migration.cron must be a 5-field cron expression`。所有副本需连接同一 PostgreSQL 主库，直连或使用会话池；事务级连接代理不适用于会话锁。
+所有副本沿用相同启动命令及配置。account_migration 段取自 Nacos：url 为完整换号接口地址，留空则跳过注册；cron 为标准 5 段 cron 表达式（分 时 日 月 周），按北京时间解释，默认 `0 2 * * *`（每天 02:00），与 url 放在同一段。表达式在启动时校验，非法值报 `account_migration.cron must be a 5-field cron expression`。修改后重启生效。所有副本需连接同一 PostgreSQL 主库，直连或使用会话池；事务级连接代理不适用于会话锁。
 
 启动日志会打印定时任务信息。未配置地址时记录 WARNING `Account migration scheduler disabled: account_migration.url is empty`；注册成功后记录 INFO `Account migration scheduler started: job=account_migration cron='0 2 * * *' timezone=Asia/Shanghai next_run=<下次执行时间>`，next_run 为北京时间。日志不包含换号接口地址。
 
@@ -156,4 +163,4 @@ mcp:
 
 ### 市场作者展示
 
-在本地 config.yaml 配置 `textwise.url` 为 Textwise 服务根地址。本地非空值优先，本地留空且启用 Nacos 时读取远程同名配置。配置在重启后生效。工具与服务响应通过原字段 `author` 返回作者展示名。缺少配置或人员查询失败时返回原始工号。每个 worker 在内存中最多保存 4096 个工号对应的姓名，成功结果有效期为 24 小时。
+在 Nacos 中配置 `textwise.url` 为 Textwise 服务根地址。配置在重启后生效。工具与服务响应通过原字段 `author` 返回作者展示名。缺少配置或人员查询失败时返回原始工号。每个 worker 在内存中最多保存 4096 个工号对应的姓名，成功结果有效期为 24 小时。

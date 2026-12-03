@@ -1,6 +1,7 @@
 # BaizeMcpManageService 运行配置。
-# 本文件只保留非敏感的环境配置；数据库账号、白泽服务地址等敏感配置统一存放在 Nacos。
-# 程序不再读取环境变量，修改后重启服务生效。
+# 配置按来源固定拆分，互不重叠：本文件只放进程引导配置（server、testing、nacos）；
+# 数据库、白泽服务、Textwise 地址、工号切换等部署环境的值一律由 Nacos 下发，不在此重复声明。
+# 程序不读取环境变量，修改后重启服务生效。
 
 server:
   # 需要供其他机器访问时改为 0.0.0.0。
@@ -13,22 +14,12 @@ server:
 testing:
   database_roundtrip: false
 
-# Nacos 远程配置源。enabled 为 true 时从 Nacos 读取 database 与 mcp.baizeagent；
-# server、testing 与 nacos 段始终取自本文件。该 Nacos 无鉴权，不需要 username/password。
+# Nacos 连接信息。database、mcp、textwise、account_migration 段始终从这里读取，没有本地回退。
+# 该 Nacos 无鉴权，不需要 username/password。
 nacos:
-  enabled: true
   server_addresses: nacos.example.invalid:8848
   namespace: your-namespace-id
   group: DEFAULT_GROUP
   # data_id 优先；省略时按 MCPMagenementService-{environment}.yaml 生成（保留原拼写）。
   data_id: MCPMagenementService-prod.yaml
   environment: prod
-
-# 工号切换任务的触发时间：标准 5 段 cron 表达式（分 时 日 月 周），按北京时间解释。
-# 所有实例使用相同的表达式；修改后重启生效。
-account_migration:
-  cron: "0 2 * * *"
-
-# 填写 Textwise 根地址，重启生效。本地非空值优先；留空时使用 Nacos 中的同名配置。
-textwise:
-  url: ""

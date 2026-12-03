@@ -39,7 +39,7 @@
 
 ### 3.1 启动序列
 
-`main.py`：`settings()` 读取 `config.yaml`（`nacos.enabled` 为 true 时拉取 Nacos 中的 `database` 与 `mcp.baizeagent`）→ `setup_logging(log_level)` → `uvicorn.run(create_app(), host, port, log_config=None)`。配置只在首次读取时加载一次，修改后重启生效。
+`main.py`：`settings()` 读取 `config.yaml` 的 server、testing、nacos 段，并拉取 Nacos 中的 `database`、`mcp`、`textwise`、`account_migration` 段（两类来源固定拆分，Nacos 不可达则启动失败）→ `setup_logging(log_level)` → `uvicorn.run(create_app(), host, port, log_config=None)`。配置只在首次读取时加载一次，修改后重启生效。
 
 ### 3.2 应用组成（`src/mcp_runtime/app.py:create_app`）
 

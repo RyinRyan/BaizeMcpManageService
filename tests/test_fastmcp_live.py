@@ -12,11 +12,15 @@ from importlib.util import find_spec
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import yaml
+
 from src.mcp_runtime.model import spec_for
 
 LIVE = find_spec("fastmcp") and find_spec("httpx2")
-LOCAL_SETTINGS = {
-    "server": {"host": "127.0.0.1", "port": 8000, "log_level": "INFO"},
+# config.yaml only bootstraps the process; database and mcp sections come from Nacos.
+LOCAL_SETTINGS = {"server": {"host": "127.0.0.1", "port": 8000, "log_level": "INFO"},
+                  "nacos": {"server_addresses": "nacos.invalid:8848", "data_id": "test"}}
+NACOS_DOCUMENT = {
     "database": {"url": "postgresql+psycopg://user:password@127.0.0.1:1/none"},
     "mcp": {"baizeagent": {"url": "http://127.0.0.1:1/v1", "subscribed": "http://127.0.0.1:1/subscribed",
                            "apiKey": "http://127.0.0.1:1/apiKey"}},
@@ -187,6 +191,9 @@ class LiveHttpTests(unittest.TestCase):
         patcher = patch("src.config.settings.load_config", return_value=LOCAL_SETTINGS)
         patcher.start()
         self.addCleanup(patcher.stop)
+        fetcher = patch("src.config.settings.fetch_config", return_value=yaml.safe_dump(NACOS_DOCUMENT))
+        fetcher.start()
+        self.addCleanup(fetcher.stop)
         self.addCleanup(settings.cache_clear)
         FakeProxy.hits = []
         self.upstream_hits = []

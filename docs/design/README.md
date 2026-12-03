@@ -13,6 +13,7 @@
 | [pack-script.md](pack-script.md) | 源码打包脚本 pack.py：只归档 git 跟踪的文件，行尾与打包机无关 | 已实现 | e97634a | [../verify/pack-script.md](../verify/pack-script.md) |
 | [database-pool.md](database-pool.md) | 数据库连接池容量与超时可配置：压测 QueuePool 超时的根因与默认值调整 | 已实现，待提交 | d1f531d | [../verify/database-pool.md](../verify/database-pool.md) |
 | [duplicate-tool-name.md](duplicate-tool-name.md) | 同名 MCP 工具的创建校验与统一错误信息 | 已实现，待提交 | 59befe9 | [../verify/duplicate-tool-name.md](../verify/duplicate-tool-name.md) |
+| [config-sources.md](config-sources.md) | 配置来源固定拆分：config.yaml 只放引导配置，环境值只来自 Nacos | 已实现，待部署环境补验 | 6f668ab | [../verify/config-sources.md](../verify/config-sources.md) |
 
 ## 什么时候写
 

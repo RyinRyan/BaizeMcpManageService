@@ -13,6 +13,7 @@
 | [database-pool.md](database-pool.md) | 数据库连接池容量与超时可配置 | 有条件通过：本机 62 项 `OK`；压测复测与集成验收待部署环境补验 | 2026-12-02 | [../design/database-pool.md](../design/database-pool.md) |
 | [duplicate-tool-name.md](duplicate-tool-name.md) | 同名 MCP 工具的创建校验与统一错误信息 | 有条件通过：本机 69 项 `OK (skipped=1)`；真实数据库下的集成验收与冒烟待补验 | 2026-12-02 | [../design/duplicate-tool-name.md](../design/duplicate-tool-name.md) |
 | [account-migration.md](account-migration.md) | 同构多实例工号迁移；触发时间改为 cron 表达式；启动日志打印定时任务信息 | 有条件通过：本机 83 项 `OK (skipped=1)`；集成验收、冒烟与启动日志的实际输出待企业环境补验 | 2026-12-03 | [../design/account-migration.md](../design/account-migration.md) |
+| [config-sources.md](config-sources.md) | 配置来源固定拆分：config.yaml 只放引导配置，环境值只来自 Nacos | 有条件通过：本机 82 项 `OK (skipped=1)`；连接真实 Nacos 的启动待部署环境补验 | 2026-12-03 | [../design/config-sources.md](../design/config-sources.md) |
 
 ## 常驻验证手段
 

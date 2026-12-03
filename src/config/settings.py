@@ -38,19 +38,18 @@ def load_config(path=CONFIG_PATH):
     return document
 
 
-def load_settings(config, fetch=fetch_config):
-    """Normalize a config.yaml mapping into server, database and mcp sections."""
+def load_settings(config, fetch=None):
+    """Split settings by source: config.yaml holds the bootstrap sections, Nacos delivers the rest."""
     if not isinstance(config, Mapping):
         raise ValueError("Configuration must be a YAML mapping")
     nacos = config.get("nacos") or {}
     if not isinstance(nacos, Mapping):
         raise ValueError("Configuration section nacos must be a mapping")
-    document = _remote_document(nacos, fetch) if _nacos_enabled(nacos) else config
-    local_textwise = _textwise(config)
+    document = _remote_document(nacos, fetch_config if fetch is None else fetch)
     return {"server": _server(config.get("server")),
             "database": _database(document),
-            "textwise": local_textwise if local_textwise["url"] else _textwise(document),
-            "account_migration": _account_migration(config, document),
+            "textwise": _textwise(document),
+            "account_migration": _account_migration(document),
             "mcp": {"baizeagent": _baizeagent(document), "tool_secrets": _tool_secrets(document)}}
 
 
@@ -65,15 +64,13 @@ def _textwise(document):
     return {"url": url}
 
 
-def _account_migration(config, document):
-    section = config.get("account_migration", {})
+def _account_migration(document):
+    """Read the whole account_migration section from the active document, so url and cron share one source."""
+    section = document.get("account_migration", {})
     if not isinstance(section, Mapping):
         raise ValueError("account_migration must be a mapping")
     cron = _account_migration_cron(section.get("cron", DEFAULT_ACCOUNT_MIGRATION_CRON))
-    remote = document.get("account_migration", {})
-    if not isinstance(remote, Mapping):
-        raise ValueError("account_migration must be a mapping")
-    url = remote.get("url", "")
+    url = section.get("url", "")
     if not isinstance(url, str) or (url and (urlsplit(url).scheme not in {"http", "https"}
                                              or not urlsplit(url).hostname)):
         raise ValueError("account_migration.url must be a full HTTP endpoint")
@@ -113,13 +110,6 @@ def _tool_secrets(document):
         result[name] = {"value": value, "allowed_authors": list(entry["allowed_authors"]),
                         "allowed_targets": list(entry["allowed_targets"])}
     return result
-
-
-def _nacos_enabled(nacos):
-    enabled = nacos.get("enabled", False)
-    if not isinstance(enabled, bool):
-        raise ValueError("nacos.enabled must be true or false")
-    return enabled
 
 
 def _remote_document(nacos, fetch):
