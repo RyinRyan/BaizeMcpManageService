@@ -50,8 +50,8 @@
 ### 4.1 实现
 
 - `src/database/mapper/tool_mapper.py` 新增 `search_other_tool_by_name(db, name, exclude_id=None)`：按名称查找 `id` 不等于 `exclude_id` 的工具，用 `first()` 取第一条，历史数据已有同名行时也不会抛 `MultipleResultsFound`。
-- `src/mcp_management/schemas/tool.py` 定义 `DUPLICATE_TOOL_NAME_MESSAGE = "[duplicate name] MCP工具名称已存在，请更换名称后重试"`，市场与白泽两个服务共用；`[duplicate name]` 是调用方识别错误类别的前缀，与文案之间有一个空格。
-- `ToolService._require_free_name(name, tool_id=None, status_code=400)`：查到其他工具同名即抛 `HTTPException(status_code, DUPLICATE_TOOL_NAME_MESSAGE)`。
+- `src/mcp_management/schemas/tool.py` 定义 `duplicate_tool_name_message(name)`，市场与白泽两个服务共用，由调用方直接透传文案。
+- `ToolService._require_free_name(name, tool_id=None, status_code=400)`：查到其他工具同名即抛 `HTTPException(status_code, duplicate_tool_name_message(name))`。
 - `_update_or_insert_tools`：
   - 地址未命中（新增）时先 `_require_free_name(tool.name)`；
   - 地址命中且名称变化（改名）时先 `_require_free_name(tool.name, old_tool.id)`；名称不变的重新导入不校验，避免历史同名数据阻塞原工具的更新；
@@ -68,7 +68,7 @@
 | `PUT /api_mkt/tool/{tool_id}` | 改名为已有名称 | 201 | 409，统一文案 |
 | `POST /bz_router/tool` | 重复 operationId | 409 `Tool name already registered` | 409，统一文案 |
 
-响应仍为 `BaseResponse`：`{"code": <状态码>, "message": "[duplicate name] MCP工具名称已存在，请更换名称后重试", "data": null}`。路径、方法、请求头与响应模型不变。
+响应仍为 `BaseResponse`：`{"code": <状态码>, "message": "MCP工具名称“{name}”已存在，请更换名称后重试", "data": null}`。路径、方法、请求头与响应模型不变。
 
 ### 4.3 关键决策
 
@@ -78,7 +78,7 @@
 | 同地址、同名的重新导入不校验 | 这是既有的「重新导入即更新」流程，名称没有变化 | 若历史数据中另一行与该工具同名，重新导入仍被允许，不新增也不修复重复 |
 | `POST /api_mkt/tool` 用 400、`PUT` 与白泽用 409 | 沿用各入口已有的重复名称状态码，`POST` 不引入新状态码 | 同一文案在不同入口状态码不同，与基线一致 |
 | 白泽入口同步改文案 | 两个创建入口对同一情况返回同一句话，调用方不必按入口区分 | 英文文案 `Tool name already registered` 不再出现 |
-| 文案前加 `[duplicate name] ` 前缀 | 按用户要求，便于调用方按前缀识别错误类别 | 做精确匹配的调用方需要同步调整；集成验收脚本与文档中的文案字面量一并更新 |
+| 文案包含实际工具名 | 调用方直接展示冲突名称 | 做精确匹配的调用方需要同步调整；集成验收脚本与文档中的文案字面量一并更新 |
 
 ## 5. 备选方案与取舍
 

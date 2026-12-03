@@ -10,7 +10,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from src.mcp_management.schemas.tool import DUPLICATE_TOOL_NAME_MESSAGE
 
 LOCAL_SETTINGS = {
     "server": {"host": "127.0.0.1", "port": 8000, "log_level": "INFO"},
@@ -63,11 +62,11 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(compiler.stop)
 
     @contextmanager
-    def assertDuplicateName(self, status_code):
+    def assertDuplicateName(self, status_code, name):
         with self.assertRaises(HTTPException) as raised:
             yield
         self.assertEqual(raised.exception.status_code, status_code)
-        self.assertEqual(raised.exception.detail, DUPLICATE_TOOL_NAME_MESSAGE)
+        self.assertEqual(raised.exception.detail, f"MCP工具名称“{name}”已存在，请更换名称后重试")
 
     def market_names(self):
         from src.database.table.mcp_crud import McpTool
@@ -89,13 +88,13 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
 
     def test_import_rejects_name_already_used_by_another_address(self):
         self.import_tools(specification("listOrders"))
-        with self.assertDuplicateName(400):
+        with self.assertDuplicateName(400, "listOrders"):
             self.import_tools(specification("listOrders", path="/v2/orders"))
         self.assertEqual(self.market_names(), ["listOrders"])
 
     def test_import_rejects_name_owned_by_another_author(self):
         self.import_tools(specification("listOrders"))
-        with self.assertDuplicateName(400):
+        with self.assertDuplicateName(400, "listOrders"):
             self.import_tools(specification("listOrders", path="/v2/orders"), user="bob")
         self.assertEqual(self.market_names(), ["listOrders"])
 
@@ -108,14 +107,14 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
     def test_import_rejects_rename_onto_existing_name(self):
         self.import_tools(specification("listOrders"))
         self.import_tools(specification("addOrder", path="/orders/add"))
-        with self.assertDuplicateName(400):
+        with self.assertDuplicateName(400, "listOrders"):
             self.import_tools(specification("listOrders", path="/orders/add"))
         self.assertEqual(self.market_names(), ["addOrder", "listOrders"])
 
     def test_update_rejects_rename_onto_existing_name(self):
         self.import_tools(specification("listOrders"))
         second = self.import_tools(specification("addOrder", path="/orders/add"))[0]
-        with self.assertDuplicateName(409):
+        with self.assertDuplicateName(409, "listOrders"):
             self.update_tool(second.id, specification("listOrders", path="/orders/add"))
         self.assertEqual(self.market_names(), ["addOrder", "listOrders"])
         renamed = self.update_tool(second.id, specification("createOrder", path="/orders/add"))
@@ -141,15 +140,15 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
             registered = await client.post("/bz_router/tool", json=baize, headers=headers)
             duplicate = await client.post("/bz_router/tool", json=baize, headers=headers)
         self.assertEqual((first.status_code, registered.status_code), (201, 200))
-        self.assertEqual(again.json(), {"code": 400, "message": DUPLICATE_TOOL_NAME_MESSAGE, "data": None})
-        self.assertEqual(duplicate.json(), {"code": 409, "message": DUPLICATE_TOOL_NAME_MESSAGE, "data": None})
+        self.assertEqual(again.json(), {"code": 400, "message": "MCP工具名称“listOrders”已存在，请更换名称后重试", "data": None})
+        self.assertEqual(duplicate.json(), {"code": 409, "message": "MCP工具名称“chat”已存在，请更换名称后重试", "data": None})
 
     def test_baize_registration_rejects_name_already_registered(self):
         from src.database.table.baize_table import BaizeTool
         from src.mcp_management.services.baizeagents_service import BaizeagentsService
         service = BaizeagentsService(self.db)
         self.assertEqual(service.add_tool(baize_request("chat"), "alice"), ["chat"])
-        with self.assertDuplicateName(409):
+        with self.assertDuplicateName(409, "chat"):
             service.add_tool(baize_request("chat", app_id="app-2"), "alice")
         self.assertEqual(self.db.query(BaizeTool.tool_name).count(), 1)
 

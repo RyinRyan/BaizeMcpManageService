@@ -14,7 +14,7 @@ from src.database.mapper import tool_mapper, tool_reference_mapper
 from src.database.table.mcp_crud import McpTool
 from src.mcp_management.schemas.base_response import HttpStatusCode
 from src.mcp_management.schemas.spec import OpenApiSpecBase
-from src.mcp_management.schemas.tool import DUPLICATE_TOOL_NAME_MESSAGE, ToolResponse, ToolCreate
+from src.mcp_management.schemas.tool import duplicate_tool_name_message, ToolResponse, ToolCreate
 from anyio import from_thread
 from src.utils.common_logger import logger
 from src.utils.constants import TZ_UTC_8
@@ -164,14 +164,14 @@ class ToolService:
                     tool_mapper.insert_tool(self.db, mcp_tool)
             except IntegrityError as e:
                 logger.exception(f"Duplicate name found: {e}")
-                raise HTTPException(status_code=400, detail=DUPLICATE_TOOL_NAME_MESSAGE)
+                raise HTTPException(status_code=400, detail=duplicate_tool_name_message(tool.name))
 
         return tools_for_remove
 
     def _require_free_name(self, name: str, tool_id: UUID | None = None, status_code: int = 400):
         """Reject ``name`` when a tool other than ``tool_id`` already uses it."""
         if tool_mapper.search_other_tool_by_name(self.db, name, tool_id):
-            raise HTTPException(status_code=status_code, detail=DUPLICATE_TOOL_NAME_MESSAGE)
+            raise HTTPException(status_code=status_code, detail=duplicate_tool_name_message(name))
 
     def _check_tool_reference(self, tool, tool_id):
         server_id = tool_reference_mapper.is_tool_in_server(db=self.db, tool_id=tool_id)

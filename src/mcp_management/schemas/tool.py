@@ -7,7 +7,9 @@ from typing import Optional, Dict, Any
 
 from pydantic import BaseModel
 
-DUPLICATE_TOOL_NAME_MESSAGE = "[duplicate name] MCP工具名称已存在，请更换名称后重试"
+
+def duplicate_tool_name_message(name: str) -> str:
+    return f"MCP工具名称“{name}”已存在，请更换名称后重试"
 
 
 class ToolBase(BaseModel):

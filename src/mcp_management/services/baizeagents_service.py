@@ -2,7 +2,7 @@ import json
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from src.database.table.baize_table import BaizeTool
-from src.mcp_management.schemas.tool import DUPLICATE_TOOL_NAME_MESSAGE
+from src.mcp_management.schemas.tool import duplicate_tool_name_message
 from src.mcp_runtime.baize_schema import make_spec
 from src.utils.decorators import transactional
 
@@ -19,7 +19,7 @@ class BaizeagentsService:
             raise HTTPException(422, str(exc)) from exc
         name = app_info.operationId
         if self.db.query(BaizeTool).filter_by(tool_name=name).first():
-            raise HTTPException(409, DUPLICATE_TOOL_NAME_MESSAGE)
+            raise HTTPException(409, duplicate_tool_name_message(name))
         self.db.add(BaizeTool(agent_name=name, tool_name=name, app_id=app_info.appId,
                               author=author, tool_openapi=json.dumps(spec, ensure_ascii=False),
                               pv=0, uv=0))
