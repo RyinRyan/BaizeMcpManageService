@@ -70,6 +70,12 @@
 3. 驱动为 psycopg3（`postgresql+psycopg`）；连接串密码写明文，代码自动转义，不要预先 URL 编码。
 4. `t_mcp_tool.route` 与 `t_mcp_baize_tool.tool_openapi` 是 JSON 列：新写入的 route 用 `format: openapi-v1` 的单 operation 文档，旧格式由 `src/mcp_runtime/model.py` 的 `spec_for` 兼读；不要引入第三种格式。
 
+### 工号切换
+
+所有涉及工号的新增功能都必须对接现有工号切换定时任务（`src/account_migration.py`）。复用已有工号字段时，确认该字段已纳入迁移范围；新增存储工号的表或字段时，在同一变更中将其纳入任务，并覆盖资源归属、业务关联及历史记录中实际使用的工号。仅查询或展示工号的功能应使用迁移后的工号。
+
+回归测试须覆盖新增功能的换号场景，验证旧工号迁移后可通过新工号查询或使用原有数据；新增持久化字段还须验证任务重复执行时已迁移记录不再更新。
+
 ### MCP 运行时（`src/mcp_runtime`）
 
 1. 传输为 stateless Streamable HTTP，每次 list/call 读库获取绑定。`Catalog` 只缓存编译结果（键为 name、base_url、route 内容的 SHA-256），不得缓存 endpoint 成员关系或身份信息。
