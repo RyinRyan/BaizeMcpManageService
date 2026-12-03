@@ -57,11 +57,11 @@ async def compile_public_tool(spec, client, public_name):
 
 
 async def compile_import(spec):
-    import httpx2
+    from .upstream import upstream_client
     definitions = list(operations(spec))
     base = spec["servers"][0]["url"]
     result = []
-    async with httpx2.AsyncClient(base_url=base, timeout=30) as client:
+    async with upstream_client(base, timeout=30) as client:
         for name, route in definitions:
             public, _ = public_spec(route["document"])
             tool = await compile_public_tool(public, client, name)

@@ -86,7 +86,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 | /market/mcp/<endpoint> | 按数据库服务绑定发现及调用工具。例：数据库 endpoint 为 /orders，MCP 地址为 /market/mcp/orders。 |
 | /baize/mcp | 按订阅暴露白泽工具，执行时重新校验订阅、取凭据并处理 Dify 流。 |
 
-工具上游为回环地址（127.0.0.0/8、localhost、::1）时不经过 HTTP(S)_PROXY、NO_PROXY 或 Windows 系统代理，其他上游、Dify 与身份服务仍按运行环境的代理设置处理；联调时若这类非回环调用被代理拦截，为服务进程设置 NO_PROXY。设计见 [docs/design/mcp-loopback-proxy.md](docs/design/mcp-loopback-proxy.md)。
+所有业务 HTTP 客户端访问回环地址、rnd.huawei.com 及其子域时直连，并使用宿主机信任的 CA 校验证书。请将企业根 CA 安装到运行服务的账号可用的信任库。其余目标沿用客户端默认代理与证书设置。
 
 管理写入在事务内完成。市场运行时按请求读入口绑定，编译结果按名称、上游地址和路由内容缓存。撤销绑定后，新请求的直接调用仍需重新通过绑定检查。此实现采用读库方案，未引入发布版本表或消息总线。跨副本可见性取决于数据库的一致性；灰度前需估算 list/call 流量下的读库开销。
 

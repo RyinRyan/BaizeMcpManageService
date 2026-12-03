@@ -1,12 +1,15 @@
 import httpx
 
+from src.utils.outbound import outbound_options
+
 from src.config.settings import required
 
 
 def subscribed(user, app):
     if not user or not app:
         return []
-    response = httpx.get(required("mcp", "baizeagent", "subscribed"),
+    url = required("mcp", "baizeagent", "subscribed")
+    response = httpx.get(url, **outbound_options(url),
                          params={"userId": user, "type": app}, timeout=10)
     response.raise_for_status()
     ids = response.json().get("data")
@@ -16,7 +19,8 @@ def subscribed(user, app):
 
 
 def app_key(app_id, user, app):
-    response = httpx.get(required("mcp", "baizeagent", "apiKey"),
+    url = required("mcp", "baizeagent", "apiKey")
+    response = httpx.get(url, **outbound_options(url),
                          params={"difyAppId": app_id, "userId": user, "type": app}, timeout=10)
     response.raise_for_status()
     key = response.json().get("data")

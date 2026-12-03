@@ -1,9 +1,10 @@
+import ssl
 import unittest
 
 from src.mcp_runtime.catalog import Catalog
 from src.mcp_runtime.dify import consume
 from src.mcp_runtime.model import spec_for
-from src.mcp_runtime.upstream import is_loopback
+from src.utils.outbound import is_loopback, outbound_options
 
 
 def route():
@@ -66,6 +67,16 @@ class CoreTests(unittest.IsolatedAsyncioTestCase):
                     "orders.example", ""]:
             with self.subTest(url=url):
                 self.assertFalse(is_loopback(url))
+
+    def test_outbound_policy(self):
+        for host in ("rnd.huawei.com", "Service.RND.HUAWEI.COM.:443", "localhost"):
+            with self.subTest(host=host):
+                options = outbound_options(f"https://{host}/v1")
+                self.assertFalse(options["trust_env"])
+                self.assertEqual(options["verify"].verify_mode, ssl.CERT_REQUIRED)
+                self.assertTrue(options["verify"].check_hostname)
+        for host in ("notrnd.huawei.com", "rnd.huawei.com.example", "external.example"):
+            self.assertEqual(outbound_options(f"https://{host}/rnd.huawei.com"), {})
 
     async def test_reload(self):
         async def compile_tool(name, base, definition):
