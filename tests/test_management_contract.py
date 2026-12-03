@@ -50,19 +50,23 @@ class ManagementContractTests(unittest.TestCase):
         async def exercise():
             async with httpx.AsyncClient(base_url="https://directory.example", transport=httpx.MockTransport(lookup)) as client:
                 directory = AuthorDirectory(client, capacity=2)
-                rows = [SimpleNamespace(author=key) for key in ["a001", "a001", "bad", None]]
+                def records():
+                    return [SimpleNamespace(author=key) for key in ["a001", "a001", "bad", None]]
+                rows = records()
                 with patch("src.mcp_management.services.author_display.monotonic", return_value=0):
                     await directory.populate(rows)
+                    rows = records()
                     await directory.populate(rows)
-                self.assertEqual([r.author_display for r in rows], ["张三 001", "张三 001", "bad", ""])
+                self.assertEqual([r.author for r in rows], ["张三 001", "张三 001", "bad", None])
                 self.assertEqual(calls.count("a001"), 1)
                 self.assertEqual(calls.count("bad"), 2)
+                rows = records()
                 with patch("src.mcp_management.services.author_display.monotonic", return_value=86400):
                     await directory.populate(rows[:1])
                 self.assertEqual(calls.count("a001"), 2)
                 others = [SimpleNamespace(author=key) for key in ["p_demo", "WX007"]]
                 await directory.populate(others)
-                self.assertEqual([r.author_display for r in others], ["张三 p_demo", "张三 WX007"])
+                self.assertEqual([r.author for r in others], ["张三 p_demo", "张三 WX007"])
                 self.assertNotIn("a001", directory.cache)
 
         asyncio.run(exercise())

@@ -34,7 +34,6 @@ class ToolCreate(ToolBase):
 
 
 class ToolResponse(ToolBase):
-    author_display: str = ""
     model_config = {
         "from_attributes": True
     }

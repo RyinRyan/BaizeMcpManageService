@@ -157,4 +157,4 @@ MCP 挂载点也一致：
 - `src/mcp_runtime/model.py`：增加旧 `ResponseInfo.content_schema` → OpenAPI `content` 转换，避免旧工具 `output_schema` 丢失。
 - `tests/test_core.py`：新增 `test_legacy_route`，覆盖旧 `route` 的 parameter、request_body、responses 转换。
 
-市场工具与服务响应新增字符串 author_display，覆盖列表、详情、服务关联工具及创建更新回显。author 用于身份匹配。按完整工号去重后请求 Textwise GET /v1/library/user-info，查询参数 user_id。每个 worker 共享 4096 项 LRU 姓名缓存，TTL 从成功查询起算 24 小时，进程重启后重新填充。进程最多并发查询 8 人，每个响应最多等待 2 秒。人员服务故障时返回原始工号，不缓存失败。
+市场工具与服务响应在原字段 author 中返回展示值，覆盖列表、详情、服务关联工具及创建更新回显。数据库中的原始 author 用于身份匹配与筛选。按完整工号去重后请求 Textwise GET /v1/library/user-info，查询参数 user_id。每个 worker 共享 4096 项 LRU 姓名缓存，TTL 从成功查询起算 24 小时，进程重启后重新填充。进程最多并发查询 8 人，每个响应最多等待 2 秒。人员服务故障时返回原始工号，不缓存失败。

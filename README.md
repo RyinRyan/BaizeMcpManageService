@@ -34,7 +34,7 @@ config.yaml 只保存非敏感配置，不再读取环境变量；敏感配置�
 | nacos.group | 配置分组，默认 DEFAULT_GROUP。 |
 | nacos.data_id、nacos.environment | data_id 优先；未配置时按 MCPMagenementService-{environment}.yaml 生成（保留原拼写）。 |
 
-Nacos 中的配置文档包含以下两段：
+Nacos 中的配置文档包含以下配置项：
 
 | Nacos 配置 | 内容 |
 |---|---|
@@ -47,6 +47,8 @@ Nacos 中的配置文档包含以下两段：
 
 Nacos 中的配置文档示例（值由部署环境填写）：
 
+    textwise:
+      url: "https://textwise.example.invalid"  # 替换为同环境服务根地址
     database:
       host: <数据库地址>
       port: 5432
@@ -152,4 +154,4 @@ mcp:
 
 ### 市场作者展示
 
-在 Nacos 配置 `textwise.url` 为 Textwise 服务根地址，本地模式在 config.yaml 配置同名项。配置在重启后生效。工具与服务响应通过 `author_display` 返回作者展示名。缺少配置或人员查询失败时返回原始工号。每个 worker 在内存中最多保存 4096 个工号对应的姓名，成功结果有效期为 24 小时。
+在 Nacos 配置 `textwise.url` 为 Textwise 服务根地址，本地模式在 config.yaml 配置同名项。配置在重启后生效。工具与服务响应通过原字段 `author` 返回作者展示名。缺少配置或人员查询失败时返回原始工号。每个 worker 在内存中最多保存 4096 个工号对应的姓名，成功结果有效期为 24 小时。

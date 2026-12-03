@@ -27,3 +27,7 @@ nacos:
 # 所有实例使用相同的触发小时（北京时间）。
 account_migration:
   hour: 2
+
+# 本地模式填写 Textwise 根地址。启用 Nacos 时在远程 YAML 设置同名段。
+textwise:
+  url: ""

@@ -57,14 +57,12 @@ class AuthorDirectory:
             number = author
             if author and not author.startswith("p_") and "a" <= author[0] <= "z":
                 number = author[1:]
-            row.author_display = f"{name} {number}" if name else author
+            if name:
+                row.author = f"{name} {number}"
 
 
 def display_response(request: Request, data, rows):
     directory = getattr(request.app.state, "author_directory", None)
-    if directory is None:
-        for row in rows:
-            row.author_display = row.author or ""
-    else:
+    if directory is not None:
         from_thread.run(directory.populate, rows)
     return data
