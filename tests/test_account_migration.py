@@ -29,7 +29,7 @@ class MigrationTests(unittest.TestCase):
 
         def respond(request):
             return httpx.Response(200, json={"code": 0, "data": [
-                {"oldW3Account": "old", "newW3Account": "New"}]})
+                {"old_w3account": "old", "new_w3account": "New"}]})
 
         with engine.connect() as conn, httpx.Client(transport=httpx.MockTransport(respond)) as client:
             self.assertEqual(migrate(conn, client, "https://example.invalid"), 5)

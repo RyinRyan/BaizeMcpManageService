@@ -29,7 +29,8 @@ def lookup(client, url, accounts):
     for item in payload["data"]:
         if not isinstance(item, dict):
             continue
-        old, new = item.get("oldW3Account"), item.get("newW3Account")
+        old = item.get("old_w3account", item.get("oldW3Account"))
+        new = item.get("new_w3account", item.get("newW3Account"))
         if not isinstance(old, str) or not isinstance(new, str) or not new.strip():
             continue
         key = old.lower()
