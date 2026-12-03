@@ -1,8 +1,12 @@
 """Select proxy and TLS settings for outbound HTTP clients."""
 import ipaddress
 import ssl
+
 from functools import lru_cache
 from urllib.parse import urlsplit
+
+import httpx
+import httpx2
 
 
 def is_loopback(url: str) -> bool:
@@ -26,3 +30,15 @@ def outbound_options(url: str) -> dict:
     if is_loopback(url) or host == "rnd.huawei.com" or host.endswith(".rnd.huawei.com"):
         return {"trust_env": False, "verify": _system_tls()}
     return {}
+
+
+def sync_client(url: str, timeout: float) -> httpx.Client:
+    return httpx.Client(base_url=url, timeout=timeout, **outbound_options(url))
+
+
+def async_client(url: str, timeout: float) -> httpx.AsyncClient:
+    return httpx.AsyncClient(base_url=url, timeout=timeout, **outbound_options(url))
+
+
+def upstream_client(base_url: str, timeout: float) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(base_url=base_url, timeout=timeout, **outbound_options(base_url))

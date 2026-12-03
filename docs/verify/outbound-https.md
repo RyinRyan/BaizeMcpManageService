@@ -17,3 +17,5 @@
 |test_database_roundtrip|skipped，未启用测试库|
 
 有条件通过。企业 Windows 环境需补验 Textwise 查询、工号切换和内网工具调用，以及依赖代理的外部工具。
+
+统一客户端入口改动基于 5ffd570。重新执行 compileall 与全量 unittest，84 项中 83 项通过，1 项数据库测试跳过。

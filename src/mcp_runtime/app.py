@@ -5,9 +5,7 @@ from copy import deepcopy
 import json
 from typing import Any
 
-import httpx
-
-from src.utils.outbound import outbound_options
+from src.utils.outbound import async_client
 from fastapi import FastAPI
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_context, get_http_request
@@ -152,7 +150,7 @@ class DifyTool(Tool):
             await ctx.report_progress(progress=1, total=1)
             await ctx.info(json.dumps([{"from": "dify"}, item], ensure_ascii=False))
 
-        async with httpx.AsyncClient(timeout=60, **outbound_options(url)) as client:
+        async with async_client(url, timeout=60) as client:
             async with client.stream("POST", url, headers={"Authorization": "Bearer " + key},
                                      json={**arguments, "user": user, "response_mode": "streaming"}) as response:
                 response.raise_for_status()
@@ -226,7 +224,7 @@ def create_app():
             from src.mcp_management.services.author_display import AuthorDirectory
             url = settings().get("textwise", {}).get("url")
             if url:
-                client = await stack.enter_async_context(httpx.AsyncClient(base_url=url, timeout=2, **outbound_options(url)))
+                client = await stack.enter_async_context(async_client(url, timeout=2))
                 app.state.author_directory = AuthorDirectory(client)
                 logger.info("Textwise author lookup enabled for host {}", client.base_url.host)
             else:

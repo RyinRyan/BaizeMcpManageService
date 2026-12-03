@@ -1,7 +1,5 @@
 """Scheduled migration of resource authors and historical usage identities."""
-import httpx
-
-from src.utils.outbound import outbound_options
+from src.utils.outbound import sync_client
 from sqlalchemy import case, select, text, union, update
 
 from src.database.table.baize_table import BaizeServerUsage, BaizeTool
@@ -79,7 +77,7 @@ def migrate_if_available(conn, url):
         logger.info("Account migration already running on another instance")
         return None
     try:
-        with httpx.Client(timeout=30, **outbound_options(url)) as client:
+        with sync_client(url, timeout=30) as client:
             count = migrate(conn, client, url)
         logger.info("Account migration updated {} rows", count)
         return count
