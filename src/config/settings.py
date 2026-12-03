@@ -47,8 +47,20 @@ def load_settings(config, fetch=fetch_config):
     document = _remote_document(nacos, fetch) if _nacos_enabled(nacos) else config
     return {"server": _server(config.get("server")),
             "database": _database(document),
+            "textwise": _textwise(document),
             "account_migration": _account_migration(config, document),
             "mcp": {"baizeagent": _baizeagent(document), "tool_secrets": _tool_secrets(document)}}
+
+
+def _textwise(document):
+    section = document.get("textwise", {})
+    if not isinstance(section, Mapping):
+        raise ValueError("textwise must be a mapping")
+    url = section.get("url", "")
+    if not isinstance(url, str) or (url and (urlsplit(url).scheme not in {"https", "http"}
+                                             or not urlsplit(url).hostname)):
+        raise ValueError("textwise.url must be an HTTP service URL")
+    return {"url": url}
 
 
 def _account_migration(config, document):

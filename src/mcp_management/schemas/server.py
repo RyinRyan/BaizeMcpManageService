@@ -46,6 +46,7 @@ class ServerUpdateRequest(BaseModel):
 
 
 class ServerResponse(ServerBase):
+    author_display: str = ""
     id: UUID
     tools_count: Optional[int] = None
 
@@ -55,6 +56,7 @@ class ServerResponse(ServerBase):
 
 
 class ServerDetailsResponse(ServerBase):
+    author_display: str = ""
     id: UUID
     tools: Optional[list[ToolResponse]] = None
 

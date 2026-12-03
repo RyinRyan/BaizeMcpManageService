@@ -221,6 +221,12 @@ def create_app():
         async with stack:
             await stack.enter_async_context(market_app.lifespan(app))
             await stack.enter_async_context(baize_app.lifespan(app))
+            from src.mcp_management.services.author_display import AuthorDirectory
+            url = settings().get("textwise", {}).get("url")
+            if url:
+                import httpx
+                client = await stack.enter_async_context(httpx.AsyncClient(base_url=url, timeout=2))
+                app.state.author_directory = AuthorDirectory(client)
             from src.account_migration import start_scheduler
             scheduler = start_scheduler(settings().get("account_migration", {}))
             if scheduler is not None:

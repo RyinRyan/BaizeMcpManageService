@@ -29,3 +29,40 @@ class ManagementContractTests(unittest.TestCase):
                     module = BASE.joinpath(*node.module.split("."))
                     self.assertTrue(module.with_suffix(".py").is_file() or module.is_dir(),
                                     f"{file.name} imports missing module {node.module}")
+
+    def test_market_author_cache(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import httpx
+        from src.mcp_management.services.author_display import AuthorDirectory
+
+        calls = []
+
+        def lookup(request):
+            author = request.url.params["user_id"]
+            self.assertEqual(request.url.path, "/v1/library/user-info")
+            calls.append(author)
+            if author == "bad":
+                raise httpx.ReadTimeout("timeout")
+            return httpx.Response(200, json={"code": 200, "data": {"fullName": "张三"}})
+
+        async def exercise():
+            async with httpx.AsyncClient(base_url="https://directory.example", transport=httpx.MockTransport(lookup)) as client:
+                directory = AuthorDirectory(client, capacity=2)
+                rows = [SimpleNamespace(author=key) for key in ["a001", "a001", "bad", None]]
+                with patch("src.mcp_management.services.author_display.monotonic", return_value=0):
+                    await directory.populate(rows)
+                    await directory.populate(rows)
+                self.assertEqual([r.author_display for r in rows], ["张三 001", "张三 001", "bad", ""])
+                self.assertEqual(calls.count("a001"), 1)
+                self.assertEqual(calls.count("bad"), 2)
+                with patch("src.mcp_management.services.author_display.monotonic", return_value=86400):
+                    await directory.populate(rows[:1])
+                self.assertEqual(calls.count("a001"), 2)
+                others = [SimpleNamespace(author=key) for key in ["p_demo", "WX007"]]
+                await directory.populate(others)
+                self.assertEqual([r.author_display for r in others], ["张三 p_demo", "张三 WX007"])
+                self.assertNotIn("a001", directory.cache)
+
+        asyncio.run(exercise())

@@ -33,6 +33,15 @@ mcp:
         with self.assertRaisesRegex(ValueError, "allowed_authors"):
             load_settings(config, Mock(return_value=payload.replace("[alice]", "alice")))
 
+    def test_textwise_service_url(self):
+        config = local_config()
+        self.assertEqual(load_settings(config)["textwise"]["url"], "")
+        config["textwise"] = {"url": "https://directory.example"}
+        self.assertEqual(load_settings(config)["textwise"], config["textwise"])
+        config["textwise"]["url"] = "relative"
+        with self.assertRaisesRegex(ValueError, "textwise.url"):
+            load_settings(config)
+
     def test_account_migration_config(self):
         config = local_config()
         self.assertEqual(load_settings(config)["account_migration"], {"hour": 2, "url": ""})
