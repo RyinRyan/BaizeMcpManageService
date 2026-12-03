@@ -8,6 +8,9 @@ from anyio import from_thread
 from fastapi import Request
 
 
+from src.utils.common_logger import logger
+
+
 class AuthorDirectory:
     def __init__(self, client: httpx.AsyncClient, capacity: int = 4096):
         self.client = client
@@ -25,13 +28,24 @@ class AuthorDirectory:
                 response = await self.client.get("v1/library/user-info", params={"user_id": author})
                 response.raise_for_status()
                 payload = response.json()
-            except (httpx.HTTPError, ValueError):
+            except httpx.HTTPStatusError as exc:
+                logger.warning("Textwise user-info returned HTTP {}", exc.response.status_code)
+                return ""
+            except httpx.RequestError as exc:
+                logger.warning("Textwise user-info request to {} failed: {} (cause: {})",
+                               self.client.base_url.host, type(exc).__name__, type(exc.__cause__).__name__)
+                return ""
+            except ValueError:
+                logger.warning("Textwise user-info returned invalid JSON")
                 return ""
             if not isinstance(payload, dict) or payload.get("code") != 200:
+                code = payload.get("code") if isinstance(payload, dict) else None
+                logger.warning("Textwise user-info unexpected business code: {}", code if isinstance(code, int) else type(code).__name__)
                 return ""
             data = payload.get("data")
             name = (data.get("fullName") or data.get("full_name")) if isinstance(data, dict) else None
             if not isinstance(name, str) or not name.strip():
+                logger.debug("Textwise user-info returned no usable name")
                 return ""
             name = name.strip()
             self.cache[author] = (monotonic() + 86400, name)
@@ -50,7 +64,7 @@ class AuthorDirectory:
             async with asyncio.timeout(2):
                 await asyncio.gather(*(lookup(author) for author in names))
         except TimeoutError:
-            pass
+            logger.warning("Textwise user-info page deadline exceeded (2s, {} distinct authors)", len(names))
         for row in rows:
             author = row.author or ""
             name = names.get(author)

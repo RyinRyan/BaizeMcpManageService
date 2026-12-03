@@ -28,6 +28,6 @@ nacos:
 account_migration:
   hour: 2
 
-# 本地模式填写 Textwise 根地址。启用 Nacos 时在远程 YAML 设置同名段。
+# 填写 Textwise 根地址，重启生效。本地非空值优先；留空时使用 Nacos 中的同名配置。
 textwise:
   url: ""

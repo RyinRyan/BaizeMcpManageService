@@ -42,6 +42,16 @@ mcp:
         with self.assertRaisesRegex(ValueError, "textwise.url"):
             load_settings(config)
 
+    def test_textwise_local_override_and_nacos_fallback(self):
+        import yaml
+        config = local_config()
+        remote = yaml.safe_dump({**config, "textwise": {"url": "https://remote.example"}})
+        config["nacos"] = {"enabled": True, "server_addresses": "n", "data_id": "service"}
+        config["textwise"] = {"url": ""}
+        self.assertEqual(load_settings(config, Mock(return_value=remote))["textwise"]["url"], "https://remote.example")
+        config["textwise"]["url"] = "https://local.example"
+        self.assertEqual(load_settings(config, Mock(return_value=remote))["textwise"], config["textwise"])
+
     def test_account_migration_config(self):
         config = local_config()
         self.assertEqual(load_settings(config)["account_migration"], {"hour": 2, "url": ""})

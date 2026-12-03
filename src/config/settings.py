@@ -45,9 +45,10 @@ def load_settings(config, fetch=fetch_config):
     if not isinstance(nacos, Mapping):
         raise ValueError("Configuration section nacos must be a mapping")
     document = _remote_document(nacos, fetch) if _nacos_enabled(nacos) else config
+    local_textwise = _textwise(config)
     return {"server": _server(config.get("server")),
             "database": _database(document),
-            "textwise": _textwise(document),
+            "textwise": local_textwise if local_textwise["url"] else _textwise(document),
             "account_migration": _account_migration(config, document),
             "mcp": {"baizeagent": _baizeagent(document), "tool_secrets": _tool_secrets(document)}}
 
