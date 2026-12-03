@@ -1,0 +1,102 @@
+"""Scheduled migration of resource authors and historical usage identities."""
+import httpx
+from sqlalchemy import case, select, text, union, update
+
+from src.database.table.baize_table import BaizeServerUsage, BaizeTool
+from src.database.table.mcp_crud import McpMarketUsage, McpServer, McpTool
+from src.utils.common_logger import logger
+
+COLUMNS = (McpTool.author, McpServer.author, BaizeTool.author,
+           McpMarketUsage.user_id, BaizeServerUsage.user_id)
+
+
+# Stable bigint shared by every instance using this database.
+ACCOUNT_MIGRATION_LOCK = 0x4241495A454D4350
+
+
+def lookup(client, url, accounts):
+    response = client.post(url, json={"accountList": accounts})
+    response.raise_for_status()
+    payload = response.json()
+    if not isinstance(payload, dict) or type(payload.get("code")) is not int or payload["code"] < 0:
+        raise ValueError("Account lookup failed")
+    if not isinstance(payload.get("data"), list):
+        raise ValueError("Invalid account lookup data")
+    requested = {value.lower() for value in accounts}
+    changes = {}
+    for item in payload["data"]:
+        if not isinstance(item, dict):
+            continue
+        old, new = item.get("oldW3Account"), item.get("newW3Account")
+        if not isinstance(old, str) or not isinstance(new, str) or not new.strip():
+            continue
+        key = old.lower()
+        if key in requested and key != new.lower():
+            if key in changes and changes[key] != new:
+                raise ValueError("Conflicting account mappings")
+            changes[key] = new
+    return {value: changes[value.lower()] for value in accounts if value.lower() in changes}
+
+
+def migrate(conn, client, url):
+    with conn.begin():
+        accounts = conn.scalars(union(*(select(col).where(col.is_not(None)) for col in COLUMNS))).all()
+    accounts = sorted(account for account in accounts if account.strip())
+    updated = 0
+    for offset in range(0, len(accounts), 1000):
+        mapping = lookup(client, url, accounts[offset:offset + 1000])
+        if mapping:
+            with conn.begin():
+                for col in COLUMNS:
+                    stmt = update(col.class_).where(col.in_(mapping)).values(
+                        {col: case(mapping, value=col, else_=col)})
+                    updated += conn.execute(stmt).rowcount
+    return updated
+
+
+def run_migration(url):
+    from src.database.conn import engine
+
+    with engine.connect() as conn:
+        return migrate_if_available(conn, url)
+
+
+def migrate_if_available(conn, url):
+    params = {"key": ACCOUNT_MIGRATION_LOCK}
+    try:
+        with conn.begin():
+            acquired = conn.scalar(text("SELECT pg_try_advisory_lock(:key)"), params)
+    except BaseException:
+        # The server may have granted the lock before a transport/commit failure.
+        conn.invalidate()
+        raise
+    if not acquired:
+        logger.info("Account migration already running on another instance")
+        return None
+    try:
+        with httpx.Client(timeout=30) as client:
+            count = migrate(conn, client, url)
+        logger.info("Account migration updated {} rows", count)
+        return count
+    finally:
+        if not conn.invalidated:
+            try:
+                with conn.begin():
+                    if not conn.scalar(text("SELECT pg_advisory_unlock(:key)"), params):
+                        raise RuntimeError("Account migration session lost its lock")
+            except BaseException:
+                conn.invalidate()
+                raise
+
+
+def start_scheduler(config):
+    if not config.get("url"):
+        return None
+    from apscheduler.schedulers.background import BackgroundScheduler
+
+    scheduler = BackgroundScheduler(timezone="Asia/Shanghai")
+    scheduler.add_job(run_migration, "cron", id="account_migration", hour=config["hour"],
+                      minute=0, args=[config["url"]], max_instances=1, coalesce=True,
+                      misfire_grace_time=3600)
+    scheduler.start()
+    return scheduler

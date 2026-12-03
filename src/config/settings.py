@@ -3,6 +3,8 @@ from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
 
+from urllib.parse import urlsplit
+
 import yaml
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
@@ -45,7 +47,25 @@ def load_settings(config, fetch=fetch_config):
     document = _remote_document(nacos, fetch) if _nacos_enabled(nacos) else config
     return {"server": _server(config.get("server")),
             "database": _database(document),
+            "account_migration": _account_migration(config, document),
             "mcp": {"baizeagent": _baizeagent(document), "tool_secrets": _tool_secrets(document)}}
+
+
+def _account_migration(config, document):
+    section = config.get("account_migration", {})
+    if not isinstance(section, Mapping):
+        raise ValueError("account_migration must be a mapping")
+    hour = section.get("hour", 2)
+    if type(hour) is not int or not 0 <= hour <= 23:
+        raise ValueError("account_migration.hour must be between 0 and 23")
+    remote = document.get("account_migration", {})
+    if not isinstance(remote, Mapping):
+        raise ValueError("account_migration must be a mapping")
+    url = remote.get("url", "")
+    if not isinstance(url, str) or (url and (urlsplit(url).scheme not in {"http", "https"}
+                                             or not urlsplit(url).hostname)):
+        raise ValueError("account_migration.url must be a full HTTP endpoint")
+    return {"hour": hour, "url": url}
 
 
 def _tool_secrets(document):

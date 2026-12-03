@@ -23,3 +23,7 @@ nacos:
   # data_id 优先；省略时按 MCPMagenementService-{environment}.yaml 生成（保留原拼写）。
   data_id: MCPMagenementService-prod.yaml
   environment: prod
+
+# 所有实例使用相同的触发小时（北京时间）。
+account_migration:
+  hour: 2

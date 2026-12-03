@@ -33,6 +33,30 @@ mcp:
         with self.assertRaisesRegex(ValueError, "allowed_authors"):
             load_settings(config, Mock(return_value=payload.replace("[alice]", "alice")))
 
+    def test_account_migration_config(self):
+        config = local_config()
+        self.assertEqual(load_settings(config)["account_migration"], {"hour": 2, "url": ""})
+        config["account_migration"] = {"url": "invalid"}
+        with self.assertRaisesRegex(ValueError, "account_migration.url"):
+            load_settings(config)
+        config["account_migration"]["url"] = "https://example.invalid/lookup"
+        self.assertEqual(load_settings(config)["account_migration"]["hour"], 2)
+        config["account_migration"]["hour"] = 24
+        with self.assertRaisesRegex(ValueError, "account_migration.hour"):
+            load_settings(config)
+
+    def test_remote_url_and_schedule(self):
+        import yaml
+        config = local_config()
+        config["nacos"] = {"enabled": True, "server_addresses": "n", "data_id": "service"}
+        remote = local_config()
+        remote["account_migration"] = {"url": "https://example.invalid/lookup"}
+        fetch = Mock(return_value=yaml.safe_dump(remote))
+        self.assertEqual(load_settings(config, fetch)["account_migration"]["hour"], 2)
+        config["account_migration"] = {"hour": 3}
+        self.assertEqual(load_settings(config, fetch)["account_migration"],
+                         {"hour": 3, "url": "https://example.invalid/lookup"})
+
     def test_local_file_values(self):
         fetch = Mock()
         result = load_settings(local_config(), fetch)

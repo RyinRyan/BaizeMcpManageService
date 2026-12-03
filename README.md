@@ -141,3 +141,11 @@ mcp:
 ```
 
 `allowed_authors` 使用工具作者的用户 ID 精确匹配；完整条目 `"*"` 允许所有非空作者。`allowed_targets` 精确匹配 server URL 与 OpenAPI 操作路径拼接，路径变量保留 `{name}`；完整条目 `"*"` 允许所有目标。两者均不支持部分通配模式。只允许 HTTPS，调用时校验服务端证书。配置在启动时加载，修改后重启生效。Nacos 目前保存明文，须限制访问权限，真实凭据不得提交 Git。缺失配置或授权失败时不发送上游请求。设计见 [托管 Header 设计](docs/design/managed-headers.md)。
+
+### 工号切换
+
+所有副本沿用相同启动命令及配置。在 Nacos 中设置 account_migration.url 为完整换号接口地址，重启后每个进程都会注册任务。未设置地址时跳过注册。关闭 Nacos 时将 url 写入本地 config.yaml 的 account_migration 段。hour 取同一份 config.yaml，默认每天北京时间 02:00。所有副本需连接同一 PostgreSQL 主库，直连或使用会话池；事务级连接代理不适用于会话锁。
+
+持锁实例负责本轮迁移；其他实例同时触发时立即跳过。任务结束后才触发的实例可能重扫。服务全部停机时错过的执行不会自动补跑。
+
+任务更新三张资源表的 author 和两张历史调用表的 user_id。托管 Header 使用具体工号授权时须同步维护 allowed_authors。

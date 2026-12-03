@@ -12,3 +12,4 @@ loguru>=0.7,<1
 
 nacos-sdk-python==1.0.0
 PyYAML>=6,<7
+APScheduler>=3.11,<4

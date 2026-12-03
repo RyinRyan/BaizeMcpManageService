@@ -221,6 +221,10 @@ def create_app():
         async with stack:
             await stack.enter_async_context(market_app.lifespan(app))
             await stack.enter_async_context(baize_app.lifespan(app))
+            from src.account_migration import start_scheduler
+            scheduler = start_scheduler(settings().get("account_migration", {}))
+            if scheduler is not None:
+                stack.push_async_callback(asyncio.to_thread, scheduler.shutdown)
             yield
 
     root = FastAPI(lifespan=lifespan)
