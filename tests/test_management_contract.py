@@ -70,3 +70,22 @@ class ManagementContractTests(unittest.TestCase):
                 self.assertNotIn("a001", directory.cache)
 
         asyncio.run(exercise())
+
+    def test_market_author_page_waits_for_queued_lookups(self):
+        import asyncio
+        from types import SimpleNamespace
+        import httpx
+        from src.mcp_management.services.author_display import AuthorDirectory
+
+        async def respond(request):
+            await asyncio.sleep(1.1)
+            return httpx.Response(200, json={"code": 200, "data": {"fullName": "张三"}})
+
+        async def exercise():
+            async with httpx.AsyncClient(base_url="https://directory.example",
+                                         transport=httpx.MockTransport(respond)) as client:
+                rows = [SimpleNamespace(author=f"a{i:03}") for i in range(17)]
+                await AuthorDirectory(client).populate(rows)
+                self.assertEqual([row.author for row in rows], [f"张三 {i:03}" for i in range(17)])
+
+        asyncio.run(exercise())

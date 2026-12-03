@@ -60,11 +60,7 @@ class AuthorDirectory:
         async def lookup(author):
             names[author] = await self.resolve(author)
 
-        try:
-            async with asyncio.timeout(2):
-                await asyncio.gather(*(lookup(author) for author in names))
-        except TimeoutError:
-            logger.warning("Textwise user-info page deadline exceeded (2s, {} distinct authors)", len(names))
+        await asyncio.gather(*(lookup(author) for author in names))
         for row in rows:
             author = row.author or ""
             name = names.get(author)
