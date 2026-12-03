@@ -1,5 +1,98 @@
 # 工号切换验证
 
+## 2026-12-03：启动日志打印定时任务信息（基线 740f40d）
+
+| 项 | 内容 |
+|---|---|
+| 日期 | 2026-12-03（Asia/Shanghai） |
+| 关联设计 | [account-migration.md](../design/account-migration.md) |
+| 变更范围 | `src/account_migration.py`、`tests/test_account_migration.py`、README、`docs/design/account-migration.md` |
+| 结论 | 有条件通过：本机 83 项，82 项通过、1 项跳过；服务启动日志的实际输出待部署环境确认 |
+
+### 验证范围
+
+1. 未配置 `account_migration.url` 时，启动日志记录 WARNING `Account migration scheduler disabled: account_migration.url is empty`，任务不注册。
+2. 注册成功后记录 INFO `Account migration scheduler started: job=account_migration cron='<表达式>' timezone=Asia/Shanghai next_run=<下次执行时间>`，next_run 按北京时间格式化。
+3. 日志不包含换号接口地址。
+
+### 环境
+
+| 项 | 值 |
+|---|---|
+| 操作系统 / Python | Windows，Python 3.13.3（`.venv`） |
+| 关键依赖版本 | APScheduler 3.11.3、tzlocal 5.3.1、loguru 0.8.0 |
+| 数据库 / Nacos | 不可用：无一次性 PostgreSQL，Nacos 地址不可达 |
+| 执行限制 | 无沙箱。`python.exe` 写入 `__pycache__` 与系统临时目录仍被 Windows 拒绝（原因未明），`compileall` 改用内存编译；`tempfile` 因此回退到在工作区根目录创建临时目录 |
+
+### 命令
+
+| 编号 | 验证项 | 命令 / 步骤 | 预期 |
+|---|---|---|---|
+| V1 | 语法 | `python -m compileall -q main.py pack.py src tests`；无法写缓存时等价为 `compile()` 逐文件内存编译 | 无输出，或 0 个语法错误 |
+| V2 | 单元测试 | `python -m unittest discover -s tests -v` | `OK` |
+| V3 | 启动日志 | `test_account_migration.MigrationTests.test_scheduler_reports_schedule_in_startup_log` | 两条日志的内容与顺序正确，且不含接口地址 |
+
+### 结果
+
+| 编号 | 结果 | 说明 |
+|---|---|---|
+| V1 | 通过 | `compileall` 因 `__pycache__` 写入被拒而失败（环境问题）；内存编译 69 个文件，0 个语法错误 |
+| V2 | 通过 | 首次运行 `test_pack` 一个用例在清理临时目录时报 `WinError 32`（目录被其他进程占用），单独重跑两次均 `OK`，再次全量运行 `Ran 83 tests in 6.594s`，`OK (skipped=1)` |
+| V3 | 通过 | 新增用例通过。全量运行的日志中出现 `Account migration scheduler started: job=account_migration cron='15 14 * * *' timezone=Asia/Shanghai next_run=2026-12-04 14:15:00` 与 `Account migration scheduler disabled: account_migration.url is empty` |
+
+### 功能模块覆盖
+
+| 功能模块 | 执行的验证（命令 / 用例） | 结果 | 未执行的原因与补验计划 |
+|---|---|---|---|
+| 配置 | V1；`test_config` 20 项 | 通过 | — |
+| 日志 | V3；`test_logging` 14 项 | 通过 | 服务启动时 stderr 的实际输出未检查：无法连接数据库与 Nacos。部署后启动服务核对 |
+| 管理 API | `test_management_contract` 3 项 | 通过 | 服务冒烟未执行：无法连接数据库与 Nacos |
+| 数据库 | `test_database_roundtrip` | 跳过 | 未配置一次性 PostgreSQL。开启 `testing.database_roundtrip: true` 后补验 |
+| 市场 MCP | `test_core` 9 项、`test_fastmcp_live` 6 项 | 通过 | 真实上游联调未执行：无企业环境 |
+| 白泽 MCP | `test_core`、`test_fastmcp_live` | 通过 | 真实 Dify 联调未执行：无企业环境 |
+| OpenAPI 编译与 Dify 流 | `test_core`、`test_publication` 5 项 | 通过 | — |
+| 打包 | `test_pack` 5 项 | 通过 | — |
+| 文档 | README「工号切换」、设计文档与实现逐项核对 | 通过 | — |
+
+### 集成用例结果
+
+| 用例 | 结果 | 脚本输出摘录 |
+|---|---|---|
+| test_market_lifecycle | 未执行 | 本次改动不涉及集成路径，且无企业联调环境 |
+| test_invalid_requests | 未执行 | 同上 |
+| test_baize_registration | 未执行 | 同上 |
+| test_database_roundtrip | 跳过 | `test_publish_bind_discover_revoke (test_database_roundtrip.DatabaseRoundtrip.test_publish_bind_discover_revoke) ... skipped 'requires testing.database_roundtrip: true in config.yaml and a reachable disposable database'` |
+
+### 失败与修复迭代
+
+| 轮次 | 失败现象 | 根因 | 修复 | 重跑结果 |
+|---|---|---|---|---|
+| 1 | 新用例断言的日志行与捕获内容相差一个换行符 | loguru 会为每条记录追加换行符 | 测试中去除行尾换行后再比较 | 通过 |
+| 2 | 全量运行中 `test_pack.test_rev_archives_the_commit_only` 报错，工作区根目录残留临时目录 | 清理临时目录时 `WinError 32`，目录仍被其他进程占用；因 `python.exe` 无法写入系统临时目录，`tempfile` 回退到工作区 | 单独重跑确认偶发；删除残留目录 | `test_pack` 单独两次 `OK`，全量 `OK (skipped=1)` |
+
+### 证据
+
+```
+compiled 69 files in memory, syntax errors: 0
+unittest exit code: 0
+Ran 83 tests in 6.594s
+OK (skipped=1)
+```
+
+```
+Account migration scheduler disabled: account_migration.url is empty
+Account migration scheduler started: job=account_migration cron='15 14 * * *' timezone=Asia/Shanghai next_run=2026-12-04 14:15:00
+```
+
+### 遗留与后续验证
+
+| 事项 | 原因 | 计划 |
+|---|---|---|
+| 服务启动日志的实际输出 | 无法连接数据库与 Nacos，服务未启动 | 部署后启动服务，在 stderr 中核对 WARNING 或 INFO 行及其时间格式 |
+| `compileall` 与 `tempfile` 受本机 `python.exe` 写入限制影响 | 写入 `__pycache__` 与系统临时目录被 Windows 拒绝，原因未明 | 排查本机对 `python.exe` 的限制后重跑 `python -m compileall -q main.py pack.py src tests` |
+
+---
+
 ## 2026-12-03：触发时间改为 cron 表达式（基线 fa30b05）
 
 | 项 | 内容 |

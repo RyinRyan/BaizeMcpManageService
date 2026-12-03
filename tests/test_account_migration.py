@@ -3,12 +3,14 @@ from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
 import httpx
 from apscheduler.triggers.cron import CronTrigger
+from loguru import logger
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from src.account_migration import COLUMNS, migrate, migrate_if_available, start_scheduler
 from src.database.table import baize_table, mcp_crud
 from src.utils.constants import TZ_UTC_8
+from src.utils.time_util import date_format
 
 
 class MigrationTests(unittest.TestCase):
@@ -94,3 +96,18 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual((fire.year, fire.month, fire.day, fire.hour, fire.minute), (2027, 1, 1, 4, 30))
         finally:
             scheduler.shutdown()
+
+    def test_scheduler_reports_schedule_in_startup_log(self):
+        lines = []
+        sink = logger.add(lines.append, level="INFO", format="{message}")
+        self.addCleanup(logger.remove, sink)
+        self.assertIsNone(start_scheduler({}))
+        scheduler = start_scheduler({"cron": "15 14 * * *", "url": "https://secret.example.invalid/lookup"})
+        self.addCleanup(scheduler.shutdown)
+        next_run = scheduler.get_job("account_migration").next_run_time.astimezone(TZ_UTC_8).strftime(date_format)
+        messages = [line.rstrip("\n") for line in lines]  # loguru appends a newline to each record
+        self.assertEqual(messages, [
+            "Account migration scheduler disabled: account_migration.url is empty",
+            "Account migration scheduler started: job=account_migration cron='15 14 * * *' "
+            "timezone=Asia/Shanghai next_run=" + next_run])
+        self.assertNotIn("secret.example.invalid", "\n".join(messages))  # the internal lookup URL stays out of the log

@@ -5,7 +5,8 @@ from sqlalchemy import case, select, text, union, update
 from src.database.table.baize_table import BaizeServerUsage, BaizeTool
 from src.database.table.mcp_crud import McpMarketUsage, McpServer, McpTool
 from src.utils.common_logger import logger
-from src.utils.constants import TZ_SHANGHAI
+from src.utils.constants import TZ_UTC_8, TZ_SHANGHAI
+from src.utils.time_util import date_format
 
 COLUMNS = (McpTool.author, McpServer.author, BaizeTool.author,
            McpMarketUsage.user_id, BaizeServerUsage.user_id)
@@ -90,15 +91,24 @@ def migrate_if_available(conn, url):
                 raise
 
 
+JOB_ID = "account_migration"
+
+
 def start_scheduler(config):
+    """Register the migration job and report its schedule in the startup log."""
     if not config.get("url"):
+        logger.warning("Account migration scheduler disabled: account_migration.url is empty")
         return None
     from apscheduler.schedulers.background import BackgroundScheduler
     from apscheduler.triggers.cron import CronTrigger
 
     scheduler = BackgroundScheduler(timezone=TZ_SHANGHAI)
     trigger = CronTrigger.from_crontab(config["cron"], timezone=TZ_SHANGHAI)
-    scheduler.add_job(run_migration, trigger, id="account_migration", args=[config["url"]],
+    scheduler.add_job(run_migration, trigger, id=JOB_ID, args=[config["url"]],
                       max_instances=1, coalesce=True, misfire_grace_time=3600)
     scheduler.start()
+    next_run = scheduler.get_job(JOB_ID).next_run_time.astimezone(TZ_UTC_8)
+    # The lookup URL is an internal address and is deliberately left out of the log.
+    logger.info("Account migration scheduler started: job={} cron='{}' timezone={} next_run={}",
+                JOB_ID, config["cron"], TZ_SHANGHAI, next_run.strftime(date_format))
     return scheduler

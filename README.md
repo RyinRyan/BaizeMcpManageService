@@ -148,6 +148,8 @@ mcp:
 
 所有副本沿用相同启动命令及配置。在 Nacos 中设置 account_migration.url 为完整换号接口地址，重启后每个进程都会注册任务。未设置地址时跳过注册。关闭 Nacos 时将 url 写入本地 config.yaml 的 account_migration 段。触发时间取同一份 config.yaml 的 account_migration.cron，为标准 5 段 cron 表达式（分 时 日 月 周），按北京时间解释，默认 `0 2 * * *`（每天 02:00）；表达式在启动时校验，非法值报 `account_migration.cron must be a 5-field cron expression`。所有副本需连接同一 PostgreSQL 主库，直连或使用会话池；事务级连接代理不适用于会话锁。
 
+启动日志会打印定时任务信息。未配置地址时记录 WARNING `Account migration scheduler disabled: account_migration.url is empty`；注册成功后记录 INFO `Account migration scheduler started: job=account_migration cron='0 2 * * *' timezone=Asia/Shanghai next_run=<下次执行时间>`，next_run 为北京时间。日志不包含换号接口地址。
+
 持锁实例负责本轮迁移；其他实例同时触发时立即跳过。任务结束后才触发的实例可能重扫。服务全部停机时错过的执行不会自动补跑。
 
 任务更新三张资源表的 author 和两张历史调用表的 user_id。托管 Header 使用具体工号授权时须同步维护 allowed_authors。
