@@ -1,3 +1,4 @@
+"""Install the management routers, the global exception handlers and pagination on the host app."""
 from fastapi import HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi_pagination import add_pagination

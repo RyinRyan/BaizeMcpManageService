@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+"""Shared BaseResponse envelope, status codes and the global exception handlers of the management API."""
 from enum import unique, IntEnum
 from typing import TypeVar, Generic, Optional
 

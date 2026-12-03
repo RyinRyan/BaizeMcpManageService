@@ -1,3 +1,4 @@
+"""Logging setup and HTTP request diagnostics: format, takeover of library loggers, redaction and error records."""
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory

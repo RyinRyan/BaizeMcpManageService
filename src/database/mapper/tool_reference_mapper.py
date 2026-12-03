@@ -1,3 +1,4 @@
+"""SQL queries and writes for the tool-to-server bindings in t_mcp_tool_reference."""
 from src.database.table.mcp_crud import McpToolReference
 
 

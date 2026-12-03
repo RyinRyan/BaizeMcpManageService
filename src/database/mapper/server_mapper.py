@@ -1,6 +1,8 @@
+"""SQL queries and writes for market servers, their paginated listings and usage records."""
 from sqlalchemy import select, func
 from fastapi_pagination.ext.sqlalchemy import paginate
 from src.database.table.mcp_crud import McpServer, McpToolReference
+from src.mcp_management.schemas.server import ServerResponse
 from .tool_mapper import filtered
 
 
@@ -33,7 +35,6 @@ def search_servers_with_pagination(db, filter, sort_by, sort_order, author):
     count = select(func.count(McpToolReference.id)).where(McpToolReference.server_id == McpServer.id).scalar_subquery()
     query = filtered(select(McpServer, count.label("tools_count")), McpServer, filter, sort_by, sort_order, author)
     def transform(rows):
-        from src.mcp_management.schemas.server import ServerResponse
         return [ServerResponse.model_validate(server).model_copy(update={"tools_count": total}) for server, total in rows]
     return paginate(db, query, transformer=transform)
 

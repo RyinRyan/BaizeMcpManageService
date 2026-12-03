@@ -1,3 +1,4 @@
+"""Managed upstream headers through real FastMCP 4 compilation and client calls, plus public tool names."""
 import unittest
 from unittest.mock import patch
 

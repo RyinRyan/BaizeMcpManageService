@@ -1,3 +1,4 @@
+"""Transactional decorator for service methods: commit on success, roll back on any exception."""
 from functools import wraps
 
 

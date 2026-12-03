@@ -1,3 +1,4 @@
+"""Management API exceptions that carry an error code beside the HTTP status."""
 from fastapi import HTTPException, status
 
 class BaseAPIException(HTTPException):

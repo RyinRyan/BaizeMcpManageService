@@ -1,3 +1,4 @@
+"""Build the OpenAPI document of a Baize agent tool from its registration request."""
 from copy import deepcopy
 
 

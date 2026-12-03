@@ -1,4 +1,5 @@
 #!/bin/sh
+# Start the service from the repository root; logs go to ../applog/terminal.log.
 set -eu
 cd "$(dirname "$0")"
 mkdir -p ../applog

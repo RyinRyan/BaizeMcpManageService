@@ -1,3 +1,4 @@
+"""SQLAlchemy models of the market tables t_mcp_tool, t_mcp_server, t_mcp_tool_reference and t_mcp_market_usage."""
 import uuid
 
 from sqlalchemy import UUID, String, DateTime, func, JSON, UniqueConstraint, Integer

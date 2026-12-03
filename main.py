@@ -1,3 +1,4 @@
+"""Process entry point: load bootstrap settings, take over logging and serve the unified app with uvicorn."""
 from src.config.settings import settings
 from src.mcp_runtime.app import create_app
 from src.utils.common_logger import setup_logging

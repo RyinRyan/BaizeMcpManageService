@@ -1,3 +1,4 @@
+"""Look up application subscriptions and credentials for a user and app on every call; nothing is cached."""
 from src.utils.outbound import sync_client
 
 from src.config.settings import required

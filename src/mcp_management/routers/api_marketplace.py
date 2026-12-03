@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+"""Market management REST API under /api_mkt: tools, servers and the bindings between them."""
 from typing import Dict
 from uuid import UUID
 

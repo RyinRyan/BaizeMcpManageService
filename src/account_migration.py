@@ -1,6 +1,8 @@
 """Scheduled migration of resource authors and historical usage identities."""
 from src.utils.outbound import sync_client
 from sqlalchemy import case, select, text, union, update
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
 
 from src.database.table.baize_table import BaizeServerUsage, BaizeTool
 from src.database.table.mcp_crud import McpMarketUsage, McpServer, McpTool
@@ -100,9 +102,6 @@ def start_scheduler(config):
     if not config.get("url"):
         logger.warning("Account migration scheduler disabled: account_migration.url is empty")
         return None
-    from apscheduler.schedulers.background import BackgroundScheduler
-    from apscheduler.triggers.cron import CronTrigger
-
     scheduler = BackgroundScheduler(timezone=TZ_SHANGHAI)
     trigger = CronTrigger.from_crontab(config["cron"], timezone=TZ_SHANGHAI)
     scheduler.add_job(run_migration, trigger, id=JOB_ID, args=[config["url"]],

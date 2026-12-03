@@ -2,10 +2,15 @@
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
-
 from urllib.parse import urlsplit
 
+import nacos
 import yaml
+from apscheduler.triggers.cron import CronTrigger
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import ArgumentError
+
+from src.utils.constants import TZ_SHANGHAI
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
 
@@ -18,7 +23,6 @@ DEFAULT_ACCOUNT_MIGRATION_CRON = "0 2 * * *"
 
 
 def fetch_config(addresses, namespace, data_id, group, username, password):
-    import nacos
     auth = {"username": username, "password": password} if username else {}
     client = nacos.NacosClient(addresses, namespace=namespace, **auth)
     return client.get_config(data_id, group)
@@ -42,10 +46,10 @@ def load_settings(config, fetch=None):
     """Split settings by source: config.yaml holds the bootstrap sections, Nacos delivers the rest."""
     if not isinstance(config, Mapping):
         raise ValueError("Configuration must be a YAML mapping")
-    nacos = config.get("nacos") or {}
-    if not isinstance(nacos, Mapping):
+    nacos_section = config.get("nacos") or {}
+    if not isinstance(nacos_section, Mapping):
         raise ValueError("Configuration section nacos must be a mapping")
-    document = _remote_document(nacos, fetch_config if fetch is None else fetch)
+    document = _remote_document(nacos_section, fetch_config if fetch is None else fetch)
     return {"server": _server(config.get("server")),
             "database": _database(document),
             "textwise": _textwise(document),
@@ -82,8 +86,6 @@ def _account_migration_cron(value):
     label = "account_migration.cron must be a 5-field cron expression such as 0 2 * * *"
     if not isinstance(value, str) or len(value.split()) != 5:
         raise ValueError(label)
-    from apscheduler.triggers.cron import CronTrigger
-    from src.utils.constants import TZ_SHANGHAI
     try:
         CronTrigger.from_crontab(value, timezone=TZ_SHANGHAI)
     except ValueError as exc:
@@ -205,8 +207,6 @@ def _pool_value(field, value):
 
 def _reject_pool_in_url(url):
     """Refuse pool options in database.url; they must go through database.pool_* instead."""
-    from sqlalchemy.engine import make_url
-    from sqlalchemy.exc import ArgumentError
     try:
         query = make_url(url).query
     except ArgumentError as exc:
@@ -265,7 +265,6 @@ def database_url():
     database = settings()["database"]
     if "url" in database:
         return database["url"]
-    from sqlalchemy.engine import URL
     return URL.create("postgresql+psycopg", username=database["user"], password=database["password"],
                       host=database["host"], port=database["port"], database=database["database"])
 

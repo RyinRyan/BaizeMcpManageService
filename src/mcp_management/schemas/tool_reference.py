@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+"""Request and response models for tool-to-server bindings."""
 from typing import Optional
 from uuid import UUID
 

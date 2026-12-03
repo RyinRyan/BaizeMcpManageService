@@ -93,10 +93,12 @@
 ### 代码风格与依赖
 
 1. Python 3.11+ 语法，4 空格缩进，标识符与 docstring 用英文。文件头沿用同目录既有约定：`src/mcp_management` 下保留版权头，其他目录不加。
-2. 公开函数带类型标注，模块级常量大写，新模块提供一行 docstring 说明职责。
+2. 公开函数带类型标注，模块级常量大写。每个 Python 文件都以一行模块 docstring 开头说明本文件的职责（`src/mcp_management` 下放在版权头之后），`__init__.py` 说明所属包，测试文件也不例外。
 3. 时间统一用 `src/utils/constants.py` 的 `TZ_UTC_8` 与 `time_util.date_format`，不要各处手写时区。
 4. 新依赖必须写入 `requirements.txt`（与现有风格一致的上限/下限），能从企业包源安装；带 C 扩展的依赖必须在部署主机平台有预编译 wheel，否则在验证记录中说明编译前提。不要引入 Docker、容器编排等部署方式。
 5. 不要引入新的配置源、日志框架、Web 框架或 ORM。
+6. import 只写在模块顶部，禁止在函数内部 import。生产代码（`main.py`、`pack.py`、`src/`）确实无法上提的例外登记在 `tests/test_code_style.py` 的 `FUNCTION_LEVEL_IMPORTS` 并写明原因，该名单只减不增。
+7. 以上两条由 `tests/test_code_style.py` 静态检查：生产代码不得出现函数内 import，`main.py`、`pack.py`、`src/`、`tests/` 下每个 `.py` 文件必须有模块 docstring。
 
 ### Git
 
@@ -109,7 +111,7 @@
 ### 每次改动必做
 
 1. 语法：`python -m compileall -q main.py pack.py src tests` 无输出。
-2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`，打包对应 `tests/test_pack.py`。
+2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`，打包对应 `tests/test_pack.py`，import 位置与模块 docstring 对应 `tests/test_code_style.py`。
 3. 冒烟：能连到数据库与 Nacos 时执行 `python main.py`，访问 `/docs` 返回 200，stderr 中 uvicorn 与业务日志都是 `时间 +08:00 | 级别 | 来源:函数:行号 - 消息` 格式。
 4. 文档：README 的配置表、入口与行为表与实际一致；非平凡改动在 `docs/` 归档设计与验证记录（见下文）。
 

@@ -1,3 +1,4 @@
+"""SQLAlchemy models of the Baize tables t_mcp_baize_tool and t_mcp_baize_usage."""
 import uuid
 
 from sqlalchemy import Column, Text, UUID, String, DateTime, func, Integer

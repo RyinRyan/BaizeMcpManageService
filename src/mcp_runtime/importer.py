@@ -3,8 +3,11 @@ from copy import deepcopy
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from fastmcp import FastMCP
+
 from .model import check_refs
 from .managed_headers import public_spec
+from .upstream import upstream_client
 
 METHODS = {"get", "put", "post", "delete", "patch", "head", "options", "trace"}
 
@@ -46,8 +49,6 @@ class ImportedTool:
 
 async def compile_public_tool(spec, client, public_name):
     """Publish the single operation under its external name, retaining its HTTP binding."""
-    from fastmcp import FastMCP
-
     server = FastMCP.from_openapi(openapi_spec=spec, client=client)
     tools = await server.list_tools()
     if len(tools) != 1:
@@ -57,7 +58,6 @@ async def compile_public_tool(spec, client, public_name):
 
 
 async def compile_import(spec):
-    from .upstream import upstream_client
     definitions = list(operations(spec))
     base = spec["servers"][0]["url"]
     result = []

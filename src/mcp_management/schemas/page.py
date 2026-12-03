@@ -1,3 +1,4 @@
+"""Generic page model and an in-memory pagination helper."""
 from math import ceil
 from typing import Generic, List, TypeVar, Dict, Any
 

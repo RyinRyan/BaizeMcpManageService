@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+"""Business logic for market servers: creation, listing, details, update and deletion."""
 from datetime import datetime
 from typing import List
 from uuid import UUID, uuid4

@@ -25,7 +25,15 @@ from .identity import app_key as query_app_key, subscribed as query_subscribe_li
 from .providers import RequestScopedProvider
 from .upstream import upstream_client
 from .managed_headers import public_spec
+from src.account_migration import start_scheduler
 from src.config.settings import required, settings
+from src.database.conn import get_db_context
+from src.database.mapper.baize_server_mapper import insert_server_usage
+from src.database.mapper.server_mapper import insert_market_usage, search_server_by_endpoint
+from src.database.table.baize_table import BaizeServerUsage
+from src.database.table.mcp_crud import McpMarketUsage
+from src.mcp_management.host import install_management
+from src.mcp_management.services.author_display import AuthorDirectory
 from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 from urllib.parse import urlsplit
@@ -41,11 +49,6 @@ def identity():
 
 
 def record_usage(market, user, name, endpoint):
-    from src.database.conn import get_db_context
-    from src.database.mapper.baize_server_mapper import insert_server_usage
-    from src.database.mapper.server_mapper import insert_market_usage, search_server_by_endpoint
-    from src.database.table.baize_table import BaizeServerUsage
-    from src.database.table.mcp_crud import McpMarketUsage
     fields = {"user_id": user, "type": "tool" if name else "server"}
     if name:
         fields["tool_name"] = name
@@ -221,7 +224,6 @@ def create_app():
         async with stack:
             await stack.enter_async_context(market_app.lifespan(app))
             await stack.enter_async_context(baize_app.lifespan(app))
-            from src.mcp_management.services.author_display import AuthorDirectory
             url = settings().get("textwise", {}).get("url")
             if url:
                 client = await stack.enter_async_context(async_client(url, timeout=2))
@@ -229,14 +231,12 @@ def create_app():
                 logger.info("Textwise author lookup enabled for host {}", client.base_url.host)
             else:
                 logger.warning("Textwise author lookup disabled: textwise.url is empty")
-            from src.account_migration import start_scheduler
             scheduler = start_scheduler(settings().get("account_migration", {}))
             if scheduler is not None:
                 stack.push_async_callback(asyncio.to_thread, scheduler.shutdown)
             yield
 
     root = FastAPI(lifespan=lifespan)
-    from src.mcp_management.host import install_management
     install_management(root)
     root.mount("/market", market_app)
     root.mount("/baize", baize_app)

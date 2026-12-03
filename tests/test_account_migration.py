@@ -1,3 +1,4 @@
+"""Account migration: column coverage, advisory locking, scheduler cron handling and the startup log."""
 import unittest
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch

@@ -1,3 +1,4 @@
+"""FastAPI dependency factory that builds a service around the request's database session."""
 from fastapi import Depends
 from sqlalchemy.orm import Session
 from src.database.conn import get_db

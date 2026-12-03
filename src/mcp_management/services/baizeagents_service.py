@@ -1,3 +1,4 @@
+"""Business logic for registering and removing Baize agent tools."""
 import json
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError

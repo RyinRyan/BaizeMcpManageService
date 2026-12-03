@@ -1,3 +1,4 @@
+"""Cache compiled market tools by definition; endpoint membership and identity are never cached."""
 import asyncio
 import hashlib
 import json

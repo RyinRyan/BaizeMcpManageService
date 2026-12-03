@@ -1,3 +1,4 @@
+"""OpenAPI splitting, Baize schema generation, the catalog cache and the direct-call binding check."""
 import unittest
 from types import SimpleNamespace
 from src.mcp_runtime.importer import operations

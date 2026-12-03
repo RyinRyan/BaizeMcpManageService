@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+"""Baize agent REST API under /bz_router: register and remove Dify applications as tools."""
 
 from fastapi import APIRouter, Depends, Header
 from sqlalchemy.orm import Session

@@ -1,3 +1,4 @@
+"""SQL queries and writes for market tools, including filtered and paginated listings."""
 from sqlalchemy import select, or_
 from fastapi import HTTPException
 from fastapi_pagination.ext.sqlalchemy import paginate

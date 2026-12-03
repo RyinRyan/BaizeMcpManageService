@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2012-2020. All rights reserved.
-
+"""Models of the OpenAPI specifications submitted for import and of the stored spec response."""
 
 import uuid
 from typing import List, Dict

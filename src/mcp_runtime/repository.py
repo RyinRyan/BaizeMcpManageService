@@ -1,3 +1,4 @@
+"""Read the current endpoint bindings and Baize tool definitions from the database on every request."""
 import json
 from src.database.conn import get_db_context
 from src.database.mapper.server_mapper import search_server_by_endpoint

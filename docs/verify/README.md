@@ -14,6 +14,7 @@
 | [duplicate-tool-name.md](duplicate-tool-name.md) | 同名 MCP 工具的创建校验与统一错误信息 | 有条件通过：本机 69 项 `OK (skipped=1)`；真实数据库下的集成验收与冒烟待补验 | 2026-12-02 | [../design/duplicate-tool-name.md](../design/duplicate-tool-name.md) |
 | [account-migration.md](account-migration.md) | 同构多实例工号迁移；触发时间改为 cron 表达式；启动日志打印定时任务信息 | 有条件通过：本机 83 项 `OK (skipped=1)`；集成验收、冒烟与启动日志的实际输出待企业环境补验 | 2026-12-03 | [../design/account-migration.md](../design/account-migration.md) |
 | [config-sources.md](config-sources.md) | 配置来源固定拆分：config.yaml 只放引导配置，环境值只来自 Nacos | 有条件通过：本机 82 项 `OK (skipped=1)`；连接真实 Nacos 的启动待部署环境补验 | 2026-12-03 | [../design/config-sources.md](../design/config-sources.md) |
+| [import-hygiene.md](import-hygiene.md) | 代码问题整改：禁止函数内 import，每个文件开头补模块 docstring | 有条件通过：沙箱外 86 项 `OK (skipped=1)`；`compileall` 受本机策略限制改用等价检查，冒烟与集成验收待部署环境补验 | 2026-12-03 | 无（纯代码风格整改，规则见 AGENTS.md「代码风格与依赖」） |
 
 ## 常驻验证手段
 

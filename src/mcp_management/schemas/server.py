@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+"""Request and response models for market servers."""
 from datetime import datetime
 from typing import Optional, List
 from uuid import UUID

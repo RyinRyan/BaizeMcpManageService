@@ -1,3 +1,4 @@
+"""Common request filter model carrying the keyword and pagination fields."""
 from pydantic import BaseModel, Field, PositiveInt
 
 class Filter(BaseModel):
