@@ -18,6 +18,23 @@ def sample():
                 "responses": {"200": {"description": "OK"}}}}}}
 
 
+def configuration_for_header():
+    return {"database": {"url": "postgresql+psycopg://u:p@localhost/test"},
+                     "mcp": {"tool_secrets": {"hw.key": {"value": "private", "allowed_authors": ["alice"],
+                                 "allowed_targets": ["https://example.com/users"]}}}}
+
+
+def mock_client_factory(calls):
+    async def handler(request):
+        calls.append(request)
+        return httpx2.Response(200, text="ok")
+
+    def client(base, timeout):
+        return httpx2.AsyncClient(base_url=base, transport=httpx2.MockTransport(handler))
+
+    return client
+
+
 class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
     async def test_import_hides_header(self):
         tool, = await compile_import(sample())
@@ -32,25 +49,21 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
             public_spec(doc)
 
     async def test_actual_fastmcp_injection_and_denial(self):
-        configuration = {"database": {"url": "postgresql+psycopg://u:p@localhost/test"},
-                         "mcp": {"tool_secrets": {"hw.key": {"value": "private", "allowed_authors": ["alice"],
-                                     "allowed_targets": ["https://example.com/users"]}}}}
+        configuration = configuration_for_header()
         with patch("src.config.settings.database_url", return_value=configuration["database"]["url"]), \
                 patch("src.config.settings.pool_options", return_value={}):
             from src.mcp_runtime.app import ManagedHeaderTool
         calls = []
-        async def handler(request):
-            calls.append(request)
-            return httpx2.Response(200, text="ok")
-        def client(base, timeout):
-            return httpx2.AsyncClient(base_url=base, transport=httpx2.MockTransport(handler))
+        client = mock_client_factory(calls)
         public, references = public_spec(sample())
         async with client("https://example.com", 30) as temp:
-            native, = await FastMCP.from_openapi(openapi_spec=public, client=temp, mcp_names={"users": "users"}).list_tools()
+            native, = await FastMCP.from_openapi(openapi_spec=public,
+                    client=temp, mcp_names={"users": "users"}).list_tools()
         tool = ManagedHeaderTool(name="users", description="test", parameters=native.parameters,
                                 base_url="https://example.com", upstream_path="/users", author="alice",
                                 spec=public, references=references)
-        with patch("src.mcp_runtime.app.settings", return_value=configuration), patch("src.mcp_runtime.app.upstream_client", side_effect=client):
+        with (patch("src.mcp_runtime.app.settings", return_value=configuration),
+              patch("src.mcp_runtime.app.upstream_client", side_effect=client)):
             await tool.run({"q": "test"})
             self.assertEqual(calls[0].headers["x-hw-key"], "private")
             with self.assertRaises(Exception):
@@ -86,26 +99,28 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls), 3)
 
     async def test_mcp_client_lists_and_calls_managed_tool(self):
-        configuration = {"database": {"url": "postgresql+psycopg://u:p@localhost/test"},
-                         "mcp": {"tool_secrets": {"hw.key": {"value": "private", "allowed_authors": ["alice"],
-                                     "allowed_targets": ["https://example.com/users"]}}}}
+        configuration = configuration_for_header()
         with patch("src.config.settings.database_url", return_value=configuration["database"]["url"]), \
                 patch("src.config.settings.pool_options", return_value={}):
             from src.mcp_runtime.app import ManagedHeaderTool
         requests = []
+
         async def handler(request):
             requests.append(request)
             return httpx2.Response(200, text="success")
+
         def client(base, timeout):
             return httpx2.AsyncClient(base_url=base, transport=httpx2.MockTransport(handler))
         public, references = public_spec(sample())
         async with client("https://example.com", 30) as upstream:
-            native, = await FastMCP.from_openapi(openapi_spec=public, client=upstream, mcp_names={"users": "users"}).list_tools()
+            native, = await FastMCP.from_openapi(openapi_spec=public,
+                    client=upstream, mcp_names={"users": "users"}).list_tools()
         wrapper = ManagedHeaderTool(name="list-users", parameters=native.parameters, base_url="https://example.com",
                                     upstream_path="/users", author="alice", spec=public, references=references)
         server = FastMCP("test")
         server.add_tool(wrapper)
-        with patch("src.mcp_runtime.app.settings", return_value=configuration), patch("src.mcp_runtime.app.upstream_client", side_effect=client):
+        with (patch("src.mcp_runtime.app.settings", return_value=configuration),
+              patch("src.mcp_runtime.app.upstream_client", side_effect=client)):
             async with Client(server) as mcp:
                 tools = await mcp.list_tools()
                 self.assertEqual(set(tools[0].input_schema["properties"]), {"q"})
@@ -134,7 +149,8 @@ class PublicNameTests(unittest.IsolatedAsyncioTestCase):
             return httpx2.Response(200, text="ok")
 
         server = FastMCP("market")
-        async with httpx2.AsyncClient(base_url="https://example.com", transport=httpx2.MockTransport(respond)) as upstream:
+        async with httpx2.AsyncClient(base_url="https://example.com",
+                transport=httpx2.MockTransport(respond)) as upstream:
             for item in items:
                 tool = await compile_public_tool(item.route["document"], upstream, item.tool.name)
                 server.add_tool(tool)

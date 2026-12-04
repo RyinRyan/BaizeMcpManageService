@@ -10,7 +10,8 @@ def specification():
     return {"openapi": "3.0.3", "info": {"title": "Orders", "version": "1"},
             "servers": [{"url": "https://orders.example"}],
             "paths": {"/orders": {"get": {"operationId": "listOrders", "responses": {"200": {"description": "OK"}}},
-                                   "post": {"operationId": "addOrder", "responses": {"201": {"description": "Created"}}}}}}
+                                   "post": {"operationId": "addOrder",
+                                           "responses": {"201": {"description": "Created"}}}}}}
 
 
 class PublicationTests(unittest.IsolatedAsyncioTestCase):
@@ -28,7 +29,8 @@ class PublicationTests(unittest.IsolatedAsyncioTestCase):
     def test_baize_schema(self):
         request = SimpleNamespace(path="chat-messages", operationId="chat", summary="", description="",
                                   appId="application", properties={"x": {"type": "string", "required": "true"}})
-        schema = make_spec(request)["paths"]["/chat-messages"]["post"]["requestBody"]["content"]["application/json"]["schema"]
+        body = make_spec(request)["paths"]["/chat-messages"]["post"]["requestBody"]
+        schema = body["content"]["application/json"]["schema"]
         self.assertIn("query", schema["required"])
         self.assertEqual(schema["properties"]["inputs"]["required"], ["x"])
         self.assertNotIn("user", schema["properties"])

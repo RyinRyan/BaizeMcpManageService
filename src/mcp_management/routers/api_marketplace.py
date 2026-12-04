@@ -21,6 +21,7 @@ from src.utils.common_logger import logger
 
 router = APIRouter()
 
+
 @router.post("/tool", response_model=BaseResponse[list[ToolResponse]], status_code=201)
 def import_tools_from_spec(
         request: Request,
@@ -172,6 +173,7 @@ def get_server(
     data = server_service.get_server(server_id=server_id)
     server_service.db.close()
     return BaseResponse(data=display_response(request, data, [data, *(data.tools or [])]))
+
 
 @router.get("/servers", status_code=200,
             response_model=BaseResponse[Page[ServerResponse]],

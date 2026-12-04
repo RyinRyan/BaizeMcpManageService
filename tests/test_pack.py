@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import shutil
+import sys
 import subprocess
 import tempfile
 import unittest
@@ -17,7 +18,7 @@ GIT = shutil.which("git")
 
 
 def git(root, *args):
-    subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    subprocess.run([GIT, "-C", str(root), *args], check=True, capture_output=True)
 
 
 def write(path, data):
@@ -152,9 +153,11 @@ class PackTests(unittest.TestCase):
     def test_fails_clearly_outside_a_repository_or_without_commits(self):
         empty = Path(self.temp.name) / "empty"
         empty.mkdir()
-        with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit) as stopped:
-            pack.main([], root=empty)
-        self.assertRegex(str(stopped.exception), r"^pack: .*not a git repository")
+        script = empty / "pack.py"
+        shutil.copyfile(pack.__file__, script)
+        result = subprocess.run([sys.executable, str(script)], cwd=empty, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertRegex(result.stderr, r"^pack: .*not a git repository")
         git(empty, "init", "-q")
         with self.assertRaisesRegex(RuntimeError, "no commits"):
             pack.pack(root=empty)

@@ -15,7 +15,8 @@ METHODS = {"get", "put", "post", "delete", "patch", "head", "options", "trace"}
 def operations(spec):
     if not str(spec.get("openapi", "")).startswith("3."):
         raise ValueError("Expected OpenAPI 3.x")
-    if not isinstance(spec.get("info"), dict) or not spec["info"].get("title") or not isinstance(spec.get("paths"), dict):
+    if (not isinstance(spec.get("info"), dict) or not spec["info"].get("title")
+            or not isinstance(spec.get("paths"), dict)):
         raise ValueError("Missing OpenAPI info.title or paths")
     servers = spec.get("servers") or []
     if not servers or urlsplit(servers[0]["url"]).scheme not in {"http", "https"}:

@@ -129,7 +129,11 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
 
         app = FastAPI()
         install_management(app)
-        app.dependency_overrides[get_db] = lambda: self.db
+
+        def override_db():
+            return self.db
+
+        app.dependency_overrides[get_db] = override_db
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test", trust_env=False) as client:
             headers = {"x-user-id": "alice"}
@@ -141,7 +145,8 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
             duplicate = await client.post("/bz_router/tool", json=baize, headers=headers)
         self.assertEqual((first.status_code, registered.status_code), (201, 200))
         self.assertEqual(again.json(), {"code": 400, "message": "MCP工具名称“listOrders”已存在，请更换名称后重试", "data": None})
-        self.assertEqual(duplicate.json(), {"code": 409, "message": "[duplicate name] MCP工具名称“chat”已存在，请更换名称后重试", "data": None})
+        self.assertEqual(duplicate.json(),
+                             {"code": 409, "message": "[duplicate name] MCP工具名称“chat”已存在，请更换名称后重试", "data": None})
 
     def test_baize_registration_rejects_name_already_registered(self):
         from src.database.table.baize_table import BaizeTool

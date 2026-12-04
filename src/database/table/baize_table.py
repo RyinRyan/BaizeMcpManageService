@@ -19,6 +19,7 @@ class BaizeTool(Base):
     pv = Column(Integer, nullable=False, default=0)
     uv = Column(Integer, nullable=False, default=0)
 
+
 class BaizeServerUsage(Base):
     __tablename__ = "t_mcp_baize_usage"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -26,4 +27,3 @@ class BaizeServerUsage(Base):
     created_at = Column(DateTime, default=func.now(), nullable=False)
     type = Column(String(255), nullable=False)
     tool_name = Column(String(255))
-

@@ -1,4 +1,4 @@
-"""Configuration loading: bootstrap sections from config.yaml, environment sections from Nacos, validation and pool options."""
+"""Test bootstrap and Nacos configuration loading, validation, and pool options."""
 import tempfile
 import unittest
 from pathlib import Path

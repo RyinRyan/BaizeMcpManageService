@@ -78,41 +78,9 @@ class RequestDiagnostics:
             "headers": {name: headers[name] for name in DIAGNOSTIC_HEADERS if name in headers},
             "query": _form_parameters(scope.get("query_string", b"")),
         }
-        content_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
-        is_json = content_type == "application/json" or content_type.endswith("+json")
-        is_form = content_type == "application/x-www-form-urlencoded"
-        body = bytearray()
-        complete = False
-        oversized = False
+        observe_receive, capture_parameters = _body_observer(receive, headers, record)
         status_code = None
         exception_type = None
-
-        async def observe_receive() -> Message:
-            nonlocal complete, oversized
-            message = await receive()
-            if message["type"] == "http.request":
-                complete = not message.get("more_body", False)
-                if (is_json or is_form) and not oversized:
-                    chunk = message.get("body", b"")
-                    if len(body) + len(chunk) > MAX_BODY_BYTES:
-                        oversized = True
-                        body.clear()
-                    else:
-                        body.extend(chunk)
-            return message
-
-        def capture_parameters() -> None:
-            if oversized:
-                record["body_capture"] = "size_limit"
-            elif not (is_json or is_form):
-                record["body_capture"] = "unsupported_content_type" if content_type else "no_content_type"
-            elif not complete:
-                record["body_capture"] = "not_fully_read"
-            elif body:
-                try:
-                    record["body"] = _redact(json.loads(body)) if is_json else _form_parameters(body)
-                except (ValueError, RecursionError):
-                    record["body_capture"] = "invalid_body"
 
         def debug_request() -> None:
             capture_parameters()
@@ -144,3 +112,41 @@ class RequestDiagnostics:
                     await asyncio.to_thread(_write_failure, self.error_directory, record)
                 except OSError:
                     logger.exception("Failed to write HTTP request error record {}", record["request_id"])
+
+
+def _body_observer(receive, headers, record):
+    content_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    is_json = content_type == "application/json" or content_type.endswith("+json")
+    is_form = content_type == "application/x-www-form-urlencoded"
+    body = bytearray()
+    complete = False
+    oversized = False
+
+    async def observe_receive() -> Message:
+        nonlocal complete, oversized
+        message = await receive()
+        if message["type"] == "http.request":
+            complete = not message.get("more_body", False)
+            if (is_json or is_form) and not oversized:
+                chunk = message.get("body", b"")
+                if len(body) + len(chunk) > MAX_BODY_BYTES:
+                    oversized = True
+                    body.clear()
+                else:
+                    body.extend(chunk)
+        return message
+
+    def capture_parameters():
+        if oversized:
+            record["body_capture"] = "size_limit"
+        elif not (is_json or is_form):
+            record["body_capture"] = "unsupported_content_type" if content_type else "no_content_type"
+        elif not complete:
+            record["body_capture"] = "not_fully_read"
+        elif body:
+            try:
+                record["body"] = _redact(json.loads(body)) if is_json else _form_parameters(body)
+            except (ValueError, RecursionError):
+                record["body_capture"] = "invalid_body"
+
+    return observe_receive, capture_parameters

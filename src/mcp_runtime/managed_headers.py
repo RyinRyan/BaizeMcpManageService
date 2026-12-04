@@ -7,7 +7,7 @@ def public_spec(document):
     """Return a public OpenAPI document and its header-to-secret references."""
     spec = deepcopy(document)
     managed = {}
-    for path, item in spec["paths"].items():
+    for item in spec["paths"].values():
         for method, operation in item.items():
             if method not in {"get", "put", "post", "delete", "patch", "head", "options", "trace"}:
                 continue
@@ -32,17 +32,21 @@ def public_spec(document):
                 if location != "header" or not match:
                     raise ValueError("managed values require a header and complete ${secret:name}")
                 managed[param["name"]] = match.group(1)
-            protected = {name.lower() for name in managed}
-            for container in (item, operation):
-                if "parameters" not in container:
-                    continue
-                retained = []
-                for param in container["parameters"]:
-                    obj = param
-                    if "$ref" in param:
-                        key = param["$ref"].rsplit("/", 1)[-1].replace("~1", "/").replace("~0", "~")
-                        obj = spec["components"]["parameters"][key]
-                    if not (obj.get("in") == "header" and obj.get("name", "").lower() in protected):
-                        retained.append(param)
-                container["parameters"] = retained
+            _remove_headers(item, operation, managed, spec)
     return spec, managed
+
+
+def _remove_headers(item, operation, managed, spec):
+    protected = {name.lower() for name in managed}
+    for container in (item, operation):
+        if "parameters" not in container:
+            continue
+        retained = []
+        for param in container["parameters"]:
+            obj = param
+            if "$ref" in param:
+                key = param["$ref"].rsplit("/", 1)[-1].replace("~1", "/").replace("~0", "~")
+                obj = spec["components"]["parameters"][key]
+            if not (obj.get("in") == "header" and obj.get("name", "").lower() in protected):
+                retained.append(param)
+        container["parameters"] = retained

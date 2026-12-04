@@ -44,6 +44,7 @@ class McpServer(Base):
     pv = Column(Integer, nullable=False, default=0)
     uv = Column(Integer, nullable=False, default=0)
 
+
 class McpMarketUsage(Base):
     __tablename__ = "t_mcp_market_usage"
 
@@ -61,4 +62,3 @@ class McpToolReference(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tool_id = Column(UUID(as_uuid=True))
     server_id = Column(UUID(as_uuid=True))
-

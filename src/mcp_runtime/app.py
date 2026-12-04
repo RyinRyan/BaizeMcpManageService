@@ -121,9 +121,10 @@ class ManagedHeaderTool(Tool):
         secrets = settings()["mcp"]["tool_secrets"]
         for header, reference in self.references.items():
             entry = secrets.get(reference)
-            if (not entry or not self.author
-                    or (self.author not in entry["allowed_authors"] and "*" not in entry["allowed_authors"])
-                    or (target not in entry["allowed_targets"] and "*" not in entry["allowed_targets"])):
+            if not entry or not self.author:
+                raise ToolError("Managed header configuration unavailable or unauthorized")
+            if not ({self.author, "*"} & set(entry["allowed_authors"])) or not (
+                    {target, "*"} & set(entry["allowed_targets"])):
                 raise ToolError("Managed header configuration unavailable or unauthorized")
             headers[header] = entry["value"]
         async with upstream_client(self.base_url, 30) as client:
@@ -185,7 +186,7 @@ class BaizeProvider(RequestScopedProvider):
                     schema = deepcopy(spec["components"]["schemas"][ref[len(prefix):]])
                 for field in list(schema.get("properties", {})):
                     if field.lower() in RESERVED:
-                        del schema["properties"][field]
+                        schema["properties"].pop(field)
                 schema["required"] = [k for k in schema.get("required", []) if k.lower() not in RESERVED]
                 schema["components"] = deepcopy(spec.get("components", {}))
                 check_refs(schema, schema)
@@ -241,6 +242,10 @@ def create_app():
     root.mount("/market", market_app)
     root.mount("/baize", baize_app)
 
+    return _gateway(root)
+
+
+def _gateway(root):
     async def gateway(scope, receive, send):
         if scope["type"] == "http":
             path = scope["path"]

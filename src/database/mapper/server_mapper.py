@@ -34,8 +34,10 @@ def delete_server(db, server_id):
 def search_servers_with_pagination(db, filter, sort_by, sort_order, author):
     count = select(func.count(McpToolReference.id)).where(McpToolReference.server_id == McpServer.id).scalar_subquery()
     query = filtered(select(McpServer, count.label("tools_count")), McpServer, filter, sort_by, sort_order, author)
+
     def transform(rows):
-        return [ServerResponse.model_validate(server).model_copy(update={"tools_count": total}) for server, total in rows]
+        return [ServerResponse.model_validate(server).model_copy(update={"tools_count": total})
+                for server, total in rows]
     return paginate(db, query, transformer=transform)
 
 

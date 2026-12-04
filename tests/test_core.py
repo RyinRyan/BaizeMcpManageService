@@ -54,7 +54,8 @@ class CoreTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("content_schema", op["responses"]["200"])
 
     def test_body(self):
-        value = dict(route(), method="POST", request_body={"content_schema": {"type": "object"}, "mime_type": "application/json"})
+        value = dict(route(), method="POST", request_body={"content_schema": {"type": "object"},
+                "mime_type": "application/json"})
         result = spec_for("create", value)["paths"]["/orders/{id}"]["post"]
         self.assertIn("application/json", result["requestBody"]["content"])
 

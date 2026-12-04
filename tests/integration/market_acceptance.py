@@ -60,29 +60,21 @@ class Acceptance(unittest.TestCase):
         response = self.rest.delete(path)
         self.assertIn(response.status_code, (200, 404), f"Cleanup failed: {path} {response.status_code}")
 
-    def test_market_lifecycle(self):
-        hits = []
+    async def inspect_market(self, mcp, bound):
+        async with mcp_client(BASE.rstrip("/") + mcp) as client:
+            names = [item.name for item in await client.list_tools()]
+            self.assertEqual(names, [self.name] if bound else [])
+            if bound:
+                result = await client.call_tool(self.name, {})
+                self.assertFalse(result.is_error)
 
-        class Upstream(BaseHTTPRequestHandler):
-            def do_GET(handler):
-                hits.append(handler.path)
-                body = b'{"ok":true}'
-                handler.send_response(200)
-                handler.send_header("Content-Type", "application/json")
-                handler.send_header("Content-Length", str(len(body)))
-                handler.end_headers()
-                handler.wfile.write(body)
+    def verify_page(self, collection, ids):
+        filters = dict(filter=self.name, author=self.name, page=1, size=10, sort_by="updated_at", sort_order="desc")
+        page = self.api("GET", collection, 200, params=filters)
+        self.assertEqual(page["total"], len(ids))
+        self.assertEqual([item["id"] for item in page["items"]], ids)
 
-        upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
-        self.addCleanup(upstream.server_close)
-        thread = Thread(target=upstream.serve_forever, daemon=True)
-        thread.start()
-        self.addCleanup(upstream.shutdown)
-        origin = f"http://127.0.0.1:{upstream.server_port}"
-        path = "/" + self.name
-        spec = document(self.name, origin, path)
-        tools = "/api_mkt/tool"
-        servers = "/api_mkt/servers"
+    def import_market_tool(self, tools, spec, origin, path):
         imported = self.api("POST", tools, 201, json=spec)
         for row in imported:
             self.addCleanup(self.cleanup_resource, tools + "/" + row["id"])
@@ -90,59 +82,55 @@ class Acceptance(unittest.TestCase):
         duplicate = self.rest.post(tools, json=document(self.name, origin, path + "/duplicate"))
         self.assertEqual(duplicate.status_code, 400, duplicate.text[:800])
         self.assertEqual(duplicate.json()["message"], f"MCP工具名称“{self.name}”已存在，请更换名称后重试")
-        tid = imported[0]["id"]
+        return imported[0]["id"]
+
+    def test_market_lifecycle(self):
+        origin, hits = start_upstream(self)
+        path = "/" + self.name
+        spec = document(self.name, origin, path)
+        tools = "/api_mkt/tool"
+        servers = "/api_mkt/servers"
+        tid = self.import_market_tool(tools, spec, origin, path)
         tool = tools + "/" + tid
         self.assertEqual(self.api("GET", tool, 200)["path"], path)
-        filters = dict(filter=self.name, author=self.name, page=1, size=10,
-                       sort_by="updated_at", sort_order="desc")
-        def verify_page(collection, ids):
-            page = self.api("GET", collection, 200, params=filters)
-            self.assertEqual(page["total"], len(ids))
-            self.assertEqual([item["id"] for item in page["items"]], ids)
-
-        verify_page(tools, [tid])
+        self.verify_page(tools, [tid])
         payload = dict(name=self.name, description=self.name, endpoint=path, tool_list=[tid])
         created = self.api("POST", servers, 201, json=payload)
         sid = created["id"]
         server = servers + "/" + sid
         self.addCleanup(self.cleanup_resource, server)
         self.assertEqual(created["tools_count"], 1)
-        verify_page(servers, [sid])
+        self.verify_page(servers, [sid])
+
         def bindings():
             return [item["id"] for item in self.api("GET", server, 200)["tools"]]
         self.assertEqual(bindings(), [tid])
 
         mcp = "/market/mcp" + path
-        async def inspect_market(bound):
-            async with mcp_client(BASE.rstrip("/") + mcp) as client:
-                names = [item.name for item in await client.list_tools()]
-                self.assertEqual(names, [self.name] if bound else [])
-                if bound:
-                    result = await client.call_tool(self.name, {})
-                    self.assertFalse(result.is_error)
-        asyncio.run(inspect_market(True))
+
+        asyncio.run(self.inspect_market(mcp, True))
         self.assertEqual(hits, [path])
         updated = document(self.name, origin, path + "/v2")
         self.api("PUT", tool, 403, json=updated, headers={"x-user-id": "other"})
         saved = self.api("PUT", tool, 201, json=updated)
         self.assertEqual(saved["id"], tid)
         self.assertEqual(self.api("GET", tool, 200)["path"], path + "/v2")
-        asyncio.run(inspect_market(True))
+        asyncio.run(self.inspect_market(mcp, True))
         self.assertEqual(hits, [path, path + "/v2"])
         self.api("PUT", server, 201, json={"description": "updated", "tool_list": []})
         self.assertEqual(bindings(), [])
         self.assertEqual(self.api("GET", server, 200)["description"], "updated")
-        asyncio.run(inspect_market(False))
+        asyncio.run(self.inspect_market(mcp, False))
         self.api("PUT", server, 201, json={"tool_list": [tid]})
         self.assertEqual(bindings(), [tid])
         self.api("DELETE", server, 200)
         self.api("GET", server, 404)
-        verify_page(servers, [])
+        self.verify_page(servers, [])
         self.assertEqual(self.rest.get(mcp).status_code, 404)
         self.assertEqual(self.api("GET", tool, 200)["id"], tid)
         self.api("DELETE", tool, 200)
         self.api("GET", tool, 404)
-        verify_page(tools, [])
+        self.verify_page(tools, [])
 
     def test_invalid_requests(self):
         self.api("POST", "/api_mkt/tool", 422, json={"openapi": "2.0"})
@@ -171,6 +159,28 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(asyncio.run(anonymous_catalog()), [])
         self.api("DELETE", path, 200)
         self.api("DELETE", path, 404)
+
+
+def start_upstream(case):
+    hits = []
+
+    class Upstream(BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            body = b'{"ok":true}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    case.addCleanup(upstream.server_close)
+    thread = Thread(target=upstream.serve_forever, daemon=True)
+    thread.start()
+    case.addCleanup(upstream.shutdown)
+    origin = f"http://127.0.0.1:{upstream.server_port}"
+    return origin, hits
 
 
 if __name__ == "__main__":

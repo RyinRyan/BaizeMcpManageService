@@ -10,13 +10,20 @@ class ManagementContractTests(unittest.TestCase):
     def test_route_inventory(self):
         def routes(file):
             source = ast.parse((BASE / 'src/mcp_management/routers' / file).read_text(encoding="utf-8"))
-            return {(dec.func.attr, dec.args[0].value)
-                    for fn in source.body if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef))
-                    for dec in fn.decorator_list if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute)
-                    and dec.func.attr in {"get", "post", "put", "delete"}}
+            result = set()
+            for fn in source.body:
+                if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                for dec in fn.decorator_list:
+                    if isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute):
+                        if dec.func.attr in {"get", "post", "put", "delete"}:
+                            result.add((dec.func.attr, dec.args[0].value))
+            return result
+
         self.assertEqual(routes("api_marketplace.py"),
                          {("post", "/tool"), ("get", "/tool"), ("get", "/tool/{tool_id}"),
-                          ("delete", "/tool/{tool_id}"), ("put", "/tool/{tool_id}"), ("post", "/servers"), ("get", "/servers"),
+                          ("delete", "/tool/{tool_id}"), ("put", "/tool/{tool_id}"), ("post", "/servers"),
+                          ("get", "/servers"),
                           ("get", "/servers/{server_id}"), ("put", "/servers/{server_id}"),
                           ("delete", "/servers/{server_id}")})
         self.assertEqual(routes("baize_agent.py"), {("post", "/tool"), ("delete", "/tool/{app_id}")})
@@ -48,7 +55,8 @@ class ManagementContractTests(unittest.TestCase):
             return httpx.Response(200, json={"code": 200, "data": {"fullName": "张三"}})
 
         async def exercise():
-            async with httpx.AsyncClient(base_url="https://directory.example", transport=httpx.MockTransport(lookup)) as client:
+            async with httpx.AsyncClient(base_url="https://directory.example",
+                    transport=httpx.MockTransport(lookup)) as client:
                 directory = AuthorDirectory(client, capacity=2)
                 def records():
                     return [SimpleNamespace(author=key) for key in ["a001", "a001", "bad", None]]

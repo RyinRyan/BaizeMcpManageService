@@ -67,6 +67,19 @@ def mcp_client(url):
 @unittest.skipUnless(roundtrip_ready(),
                      "requires testing.database_roundtrip: true in config.yaml and a reachable disposable database")
 class DatabaseRoundtrip(unittest.TestCase):
+    async def discover_call(self, mcp_url, name, visible):
+        async with mcp_client(mcp_url) as client:
+            names = [tool.name for tool in await client.list_tools()]
+            if visible:
+                self.assertIn(name, names)
+                await client.call_tool(name, {})
+            else:
+                self.assertNotIn(name, names)
+                from fastmcp.exceptions import ToolError
+                from fastmcp.exceptions import McpError
+                with self.assertRaises((ToolError, McpError)):
+                    await client.call_tool(name, {})
+
     def test_publish_bind_discover_revoke(self):
         import httpx
         from src.mcp_runtime.app import create_app
@@ -78,17 +91,8 @@ class DatabaseRoundtrip(unittest.TestCase):
         BaizeBase.metadata.create_all(engine)
         hits = []
 
-        class Orders(BaseHTTPRequestHandler):
-            def do_GET(self):
-                hits.append(self.path)
-                payload = b'{"orders":[]}'
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(payload)))
-                self.end_headers()
-                self.wfile.write(payload)
-
-        with ThreadingHTTPServer(("127.0.0.1", 0), Orders) as upstream, live_service(create_app()) as base:
+        with (ThreadingHTTPServer(("127.0.0.1", 0), orders_handler(hits)) as upstream,
+              live_service(create_app()) as base):
             Thread(target=upstream.serve_forever, daemon=True).start()
             try:
                 name = "orders_" + uuid4().hex[:12]
@@ -97,20 +101,8 @@ class DatabaseRoundtrip(unittest.TestCase):
                 spec = {"openapi": "3.0.3", "info": {"title": name, "version": "1"},
                         "servers": [{"url": f"http://127.0.0.1:{upstream.server_port}"}],
                         "paths": {"/orders": {"get": {"operationId": name, "description": "List orders",
-                                  "responses": {"200": {"description": "OK","content":{"application/json":{"schema":{"type":"object"}}}}}}}}}
-
-                async def discover_call(visible):
-                    async with mcp_client(mcp_url) as client:
-                        names = [tool.name for tool in await client.list_tools()]
-                        if visible:
-                            self.assertIn(name, names)
-                            await client.call_tool(name, {})
-                        else:
-                            self.assertNotIn(name, names)
-                            from fastmcp.exceptions import ToolError
-                            from fastmcp.exceptions import McpError
-                            with self.assertRaises((ToolError, McpError)):
-                                await client.call_tool(name, {})
+                                  "responses": {"200": {"description": "OK",
+                                                "content": {"application/json": {"schema": {"type": "object"}}}}}}}}}
 
                 with httpx.Client(base_url=base, headers={"x-user-id": "roundtrip"}, trust_env=False) as rest:
                     res = rest.post("/api_mkt/tool", json=spec)
@@ -122,11 +114,11 @@ class DatabaseRoundtrip(unittest.TestCase):
                         self.assertEqual(res.status_code, 201, res.text)
                         server_id = res.json()["data"]["id"]
                         try:
-                            asyncio.run(discover_call(True))
+                            asyncio.run(self.discover_call(mcp_url, name, True))
                             self.assertEqual(hits, ["/orders"])
                             res = rest.put("/api_mkt/servers/" + server_id, json={"tool_list": []})
                             self.assertEqual(res.status_code, 201, res.text)
-                            asyncio.run(discover_call(False))
+                            asyncio.run(self.discover_call(mcp_url, name, False))
                             self.assertEqual(hits, ["/orders"])
                         finally:
                             rest.delete("/api_mkt/servers/" + server_id)
@@ -134,3 +126,17 @@ class DatabaseRoundtrip(unittest.TestCase):
                         rest.delete("/api_mkt/tool/" + tool_id)
             finally:
                 upstream.shutdown()
+
+
+def orders_handler(hits):
+    class Orders(BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            payload = b'{"orders":[]}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    return Orders

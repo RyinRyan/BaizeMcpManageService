@@ -57,13 +57,21 @@ def load_settings(config, fetch=None):
             "mcp": {"baizeagent": _baizeagent(document), "tool_secrets": _tool_secrets(document)}}
 
 
+def _valid_optional_url(url):
+    if not isinstance(url, str):
+        return False
+    if not url:
+        return True
+    parsed = urlsplit(url)
+    return parsed.scheme in {"http", "https"} and bool(parsed.hostname)
+
+
 def _textwise(document):
     section = document.get("textwise", {})
     if not isinstance(section, Mapping):
         raise ValueError("textwise must be a mapping")
     url = section.get("url", "")
-    if not isinstance(url, str) or (url and (urlsplit(url).scheme not in {"https", "http"}
-                                             or not urlsplit(url).hostname)):
+    if not _valid_optional_url(url):
         raise ValueError("textwise.url must be an HTTP service URL")
     return {"url": url}
 
@@ -75,8 +83,7 @@ def _account_migration(document):
         raise ValueError("account_migration must be a mapping")
     cron = _account_migration_cron(section.get("cron", DEFAULT_ACCOUNT_MIGRATION_CRON))
     url = section.get("url", "")
-    if not isinstance(url, str) or (url and (urlsplit(url).scheme not in {"http", "https"}
-                                             or not urlsplit(url).hostname)):
+    if not _valid_optional_url(url):
         raise ValueError("account_migration.url must be a full HTTP endpoint")
     return {"cron": cron, "url": url}
 
@@ -104,7 +111,7 @@ def _tool_secrets(document):
         if not isinstance(name, str) or not isinstance(entry, Mapping):
             raise ValueError("mcp.tool_secrets entries must be named mappings")
         value = entry.get("value")
-        if not isinstance(value, str) or not value or "\r" in value or "\n" in value:
+        if not isinstance(value, str) or not value or any(c in value for c in "\r\n"):
             raise ValueError(f"{label}.value must be a non-empty header value")
         for key in ("allowed_authors", "allowed_targets"):
             if not isinstance(entry.get(key), list) or not all(isinstance(v, str) and v for v in entry[key]):
@@ -114,18 +121,18 @@ def _tool_secrets(document):
     return result
 
 
-def _remote_document(nacos, fetch):
-    addresses = _required_text(nacos, "server_addresses", "nacos.server_addresses")
-    data_id = _optional_text(nacos, "data_id", None)
+def _remote_document(nacos_config, fetch):
+    addresses = _required_text(nacos_config, "server_addresses", "nacos.server_addresses")
+    data_id = _optional_text(nacos_config, "data_id", None)
     if not data_id:
-        environment = _optional_text(nacos, "environment", None)
+        environment = _optional_text(nacos_config, "environment", None)
         if not environment:
             raise ValueError("Set nacos.data_id or nacos.environment")
         data_id = f"MCPMagenementService-{environment}.yaml"
-    namespace = _optional_text(nacos, "namespace", "")
-    group = _optional_text(nacos, "group", "DEFAULT_GROUP") or "DEFAULT_GROUP"
-    username = _optional_text(nacos, "username", None)
-    password = _optional_text(nacos, "password", None)
+    namespace = _optional_text(nacos_config, "namespace", "")
+    group = _optional_text(nacos_config, "group", "DEFAULT_GROUP") or "DEFAULT_GROUP"
+    username = _optional_text(nacos_config, "username", None)
+    password = _optional_text(nacos_config, "password", None)
     if bool(username) != bool(password):
         raise ValueError("Set both nacos.username and nacos.password")
     payload = fetch(addresses, namespace, data_id, group, username, password)
@@ -170,7 +177,7 @@ def _database(document):
     values = {}
     for field in DATABASE_FIELDS:
         value = section.get(field)
-        if value is None or value == "" or (isinstance(value, str) and not value.strip()):
+        if value is None or (isinstance(value, str) and not value.strip()):
             raise ValueError(f"Missing configuration field database.{field}")
         if field == "port":
             if isinstance(value, bool) or not isinstance(value, int) or not 0 < value < 65536:

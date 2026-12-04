@@ -35,8 +35,8 @@ def insert_tool(db, tool):
     db.flush()
 
 
-def delete_tool_by_id(db, id):
-    db.query(McpTool).filter_by(id=id).delete(synchronize_session=False)
+def delete_tool_by_id(db, tool_id):
+    db.query(McpTool).filter_by(id=tool_id).delete(synchronize_session=False)
 
 
 def get_tools_by_server(db, server_id):

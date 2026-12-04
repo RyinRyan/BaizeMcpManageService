@@ -65,7 +65,8 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(line[19], ".")
         self.assertTrue(line[20:23].isdigit(), line)
         self.assertEqual(line[24:30], "+08:00")
-        self.assertRegex(line, r"\| INFO +\| .*test_logging:test_records_carry_utc8_timestamp_and_caller:\d+ - hello world\n$")
+        self.assertRegex(line,
+            r"\| INFO +\| .*test_logging:test_records_carry_utc8_timestamp_and_caller:\d+ - hello world\n$")
 
     def test_standard_logging_is_intercepted(self):
         self.setup()

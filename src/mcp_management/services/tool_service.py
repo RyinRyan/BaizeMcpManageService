@@ -165,7 +165,7 @@ class ToolService:
                     tool_mapper.insert_tool(self.db, mcp_tool)
             except IntegrityError as e:
                 logger.exception(f"Duplicate name found: {e}")
-                raise HTTPException(status_code=400, detail=duplicate_tool_name_message(tool.name))
+                raise HTTPException(status_code=400, detail=duplicate_tool_name_message(tool.name)) from e
 
         return tools_for_remove
 
@@ -186,4 +186,3 @@ class ToolService:
         if tool is None:
             raise HTTPException(status_code=404, detail=f"MCP工具不存在")
         return tool
-

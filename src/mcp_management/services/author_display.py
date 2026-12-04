@@ -40,7 +40,8 @@ class AuthorDirectory:
                 return ""
             if not isinstance(payload, dict) or payload.get("code") != 200:
                 code = payload.get("code") if isinstance(payload, dict) else None
-                logger.warning("Textwise user-info unexpected business code: {}", code if isinstance(code, int) else type(code).__name__)
+                logger.warning("Textwise user-info unexpected business code: {}",
+                        code if isinstance(code, int) else type(code).__name__)
                 return ""
             data = payload.get("data")
             name = (data.get("fullName") or data.get("full_name")) if isinstance(data, dict) else None
