@@ -331,7 +331,7 @@ Market 工具与绑定从数据库动态读取，正常更新无需为每个 Ser
 }
 ```
 
-运行入口为 /baize/mcp，发现和调用工具依赖 x-user-id、x-app-id 以及应用订阅关系；匿名发现返回空列表是预期行为。删除使用 DELETE /bz_router/tool/{app_id}。白泽应用调用凭据由运行时查询，不应混同于 Market 上游认证参数。operationId 已注册时返回 409，message 为「MCP工具名称“{name}”已存在，请更换名称后重试」。
+运行入口为 /baize/mcp，发现和调用工具依赖 x-user-id、x-app-id 以及应用订阅关系；匿名发现返回空列表是预期行为。删除使用 DELETE /bz_router/tool/{app_id}。白泽应用调用凭据由运行时查询，不应混同于 Market 上游认证参数。operationId 已注册时返回 409，message 为「[duplicate name] MCP工具名称“{name}”已存在，请更换名称后重试」。
 
 ## 9. 常见问题
 

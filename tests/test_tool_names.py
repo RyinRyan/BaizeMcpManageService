@@ -62,11 +62,11 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(compiler.stop)
 
     @contextmanager
-    def assertDuplicateName(self, status_code, name):
+    def assertDuplicateName(self, status_code, name, prefix=""):
         with self.assertRaises(HTTPException) as raised:
             yield
         self.assertEqual(raised.exception.status_code, status_code)
-        self.assertEqual(raised.exception.detail, f"MCP工具名称“{name}”已存在，请更换名称后重试")
+        self.assertEqual(raised.exception.detail, f"{prefix}MCP工具名称“{name}”已存在，请更换名称后重试")
 
     def market_names(self):
         from src.database.table.mcp_crud import McpTool
@@ -141,14 +141,14 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
             duplicate = await client.post("/bz_router/tool", json=baize, headers=headers)
         self.assertEqual((first.status_code, registered.status_code), (201, 200))
         self.assertEqual(again.json(), {"code": 400, "message": "MCP工具名称“listOrders”已存在，请更换名称后重试", "data": None})
-        self.assertEqual(duplicate.json(), {"code": 409, "message": "MCP工具名称“chat”已存在，请更换名称后重试", "data": None})
+        self.assertEqual(duplicate.json(), {"code": 409, "message": "[duplicate name] MCP工具名称“chat”已存在，请更换名称后重试", "data": None})
 
     def test_baize_registration_rejects_name_already_registered(self):
         from src.database.table.baize_table import BaizeTool
         from src.mcp_management.services.baizeagents_service import BaizeagentsService
         service = BaizeagentsService(self.db)
         self.assertEqual(service.add_tool(baize_request("chat"), "alice"), ["chat"])
-        with self.assertDuplicateName(409, "chat"):
+        with self.assertDuplicateName(409, "chat", prefix="[duplicate name] "):
             service.add_tool(baize_request("chat", app_id="app-2"), "alice")
         self.assertEqual(self.db.query(BaizeTool.tool_name).count(), 1)
 

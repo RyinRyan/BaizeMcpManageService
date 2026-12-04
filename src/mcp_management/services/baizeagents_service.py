@@ -20,7 +20,8 @@ class BaizeagentsService:
             raise HTTPException(422, str(exc)) from exc
         name = app_info.operationId
         if self.db.query(BaizeTool).filter_by(tool_name=name).first():
-            raise HTTPException(409, duplicate_tool_name_message(name))
+            # AM matches this marker to select its frontend error.
+            raise HTTPException(409, f"[duplicate name] {duplicate_tool_name_message(name)}")
         self.db.add(BaizeTool(agent_name=name, tool_name=name, app_id=app_info.appId,
                               author=author, tool_openapi=json.dumps(spec, ensure_ascii=False),
                               pv=0, uv=0))

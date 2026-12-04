@@ -59,7 +59,7 @@ MCP 挂载点也一致：
 | 非法 `sort_by` / `sort_order` | 静默忽略，仍返回 200 | mapper 抛 422，但 service 的兜底 `except Exception` 又转成 **500** | **需关注**：旧契约是宽松的，新实现返回 500，建议让 HTTPException 透传或恢复宽松排序 |
 | `PUT /api_mkt/tool/{tool_id}` | 路由存在，但旧 ToolService 没有 `update_tools_from_spec`，实际返回 500 | 已实现：403/422/409/201 | 属于修复，不是回归 |
 | `POST /bz_router/tool` 非法 path/schema | 500 | 422 | 错误码变化 |
-| `POST /bz_router/tool` 重复注册 | 500 或数据库错误 | 409，`MCP工具名称“{name}”已存在，请更换名称后重试` | 错误码变化 |
+| `POST /bz_router/tool` 重复注册 | 500 或数据库错误 | 409，`[duplicate name] MCP工具名称“{name}”已存在，请更换名称后重试` | 错误码变化 |
 | `POST /api_mkt/tool` 新增工具与已有工具同名 | 201，写入同名记录 | 400，`MCP工具名称“{name}”已存在，请更换名称后重试` | 新增校验，见 [duplicate-tool-name.md](duplicate-tool-name.md) |
 | `PUT /api_mkt/tool/{tool_id}` 改名为已有名称 | 201，写入同名记录 | 409，`MCP工具名称“{name}”已存在，请更换名称后重试` | 新增校验 |
 | `DELETE /bz_router/tool/{app_id}` | 只删除该 app_id 的第一条记录 | 删除该 app_id 的所有记录 | 多行历史数据时行为不同 |

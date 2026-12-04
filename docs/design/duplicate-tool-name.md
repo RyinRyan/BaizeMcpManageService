@@ -50,7 +50,7 @@
 ### 4.1 实现
 
 - `src/database/mapper/tool_mapper.py` 新增 `search_other_tool_by_name(db, name, exclude_id=None)`：按名称查找 `id` 不等于 `exclude_id` 的工具，用 `first()` 取第一条，历史数据已有同名行时也不会抛 `MultipleResultsFound`。
-- `src/mcp_management/schemas/tool.py` 定义 `duplicate_tool_name_message(name)`，市场与白泽两个服务共用，由调用方直接透传文案。
+- `src/mcp_management/schemas/tool.py` 定义 `duplicate_tool_name_message(name)`，市场与白泽两个服务共用，市场直接返回该文案。白泽注册接口在文案前添加 `[duplicate name] `，供 AM 匹配并返回指定的前台报错。
 - `ToolService._require_free_name(name, tool_id=None, status_code=400)`：查到其他工具同名即抛 `HTTPException(status_code, duplicate_tool_name_message(name))`。
 - `_update_or_insert_tools`：
   - 地址未命中（新增）时先 `_require_free_name(tool.name)`；

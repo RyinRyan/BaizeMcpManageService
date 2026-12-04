@@ -163,7 +163,7 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(result, [name])
         duplicate = self.rest.post(collection, json=payload)
         self.assertEqual((duplicate.status_code, duplicate.json()["code"], duplicate.json()["message"]),
-                         (409, 409, f"MCP工具名称“{name}”已存在，请更换名称后重试"), duplicate.text[:800])
+                         (409, 409, f"[duplicate name] MCP工具名称“{name}”已存在，请更换名称后重试"), duplicate.text[:800])
 
         async def anonymous_catalog():
             async with mcp_client(BASE + "/baize/mcp") as client:

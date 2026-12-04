@@ -17,7 +17,7 @@
 | 同一流程：执行与更新 | FastMCP Client 向 /market/mcp/{endpoint} 发起 list_tools 和 call_tool。本地上游记录首次路径。非作者 PUT 工具返回 403，作者提交单 operation 的新版 OpenAPI 返回 201，ID 保留，再次调用命中新路径 /v2。 |
 | 同一流程：更新和下线 | PUT 更新服务描述并解绑，详情和 MCP 清单均为空。重新绑定后删除 server，详情和 MCP 入口返回 404，工具仍可读取。删除工具后详情返回 404，分页过滤结果为空。 |
 | test_invalid_requests | 错误 OpenAPI 版本和非法工具 UUID 返回 422。创建服务引用不存在的工具 UUID 返回 400。 |
-| test_baize_registration | POST /bz_router/tool 注册工作流，重复注册返回 409「MCP工具名称“{name}”已存在，请更换名称后重试」。匿名访问 /baize/mcp 没有可见工具。DELETE 按 app_id 注销，再次注销返回 404。 |
+| test_baize_registration | POST /bz_router/tool 注册工作流，重复注册返回 409「[duplicate name] MCP工具名称“{name}”已存在，请更换名称后重试」。匿名访问 /baize/mcp 没有可见工具。DELETE 按 app_id 注销，再次注销返回 404。 |
 
 只重跑某条流程可在命令末尾添加 Acceptance.test_market_lifecycle、Acceptance.test_invalid_requests 或 Acceptance.test_baize_registration。脚本逐步打印方法、路径、HTTP 状态。全部成功以 unittest 的 OK 和进程退出码 0 为准。遇到 500 时对照服务窗口同一请求的异常。
 
