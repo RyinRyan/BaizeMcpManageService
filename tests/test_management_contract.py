@@ -58,6 +58,7 @@ class ManagementContractTests(unittest.TestCase):
             async with httpx.AsyncClient(base_url="https://directory.example",
                     transport=httpx.MockTransport(lookup)) as client:
                 directory = AuthorDirectory(client, capacity=2)
+
                 def records():
                     return [SimpleNamespace(author=key) for key in ["a001", "a001", "bad", None]]
                 rows = records()
