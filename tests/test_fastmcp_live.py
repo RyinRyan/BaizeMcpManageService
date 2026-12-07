@@ -18,7 +18,7 @@ from src.mcp_runtime.model import spec_for
 
 LIVE = find_spec("fastmcp") and find_spec("httpx2")
 # config.yaml only bootstraps the process; database and mcp sections come from Nacos.
-LOCAL_SETTINGS = {"server": {"host": "127.0.0.1", "port": 8000, "log_level": "INFO"},
+LOCAL_SETTINGS = {"server": {"host": "127.0.0.1", "port": 8000, "log_level": "INFO", "context_path": "/apps/manager"},
                   "nacos": {"server_addresses": "nacos.invalid:8848", "data_id": "test"}}
 NACOS_DOCUMENT = {
     "database": {"url": "postgresql+psycopg://user:password@127.0.0.1:1/none"},
@@ -266,6 +266,17 @@ class LiveHttpTests(unittest.TestCase):
 
         with self.assertNoLogs("fastmcp.server.providers.aggregate", level="WARNING"), \
                 live_service(app_module.create_app()) as base:
+            prefix = LOCAL_SETTINGS["server"]["context_path"]
+            with httpx.Client(base_url=base, trust_env=False) as http:
+                for old_path in ("/docs", "/redoc", "/openapi.json", "/api_mkt/tool", "/bz_router/tool",
+                             "/baize/mcp", "/market/mcp" + path, prefix + "-other/docs"):
+                    self.assertEqual(http.get(old_path).status_code, 404, old_path)
+                self.assertIn(prefix + "/openapi.json", http.get(prefix + "/docs").text)
+                self.assertIn(prefix + "/openapi.json", http.get(prefix + "/redoc").text)
+                schema = http.get(prefix + "/openapi.json").json()
+                self.assertIn({"url": prefix}, schema["servers"])
+                self.assertIn("/api_mkt/tool", schema["paths"])
+            base += prefix
             self.assertEqual(asyncio.run(anonymous_catalog()), [])
             self.assertEqual(asyncio.run(subscribed_catalog()), [(name, ["city"])])
             self.assertEqual(asyncio.run(discover()), ([name], False))
@@ -297,7 +308,7 @@ class LiveHttpTests(unittest.TestCase):
         def upstream_client(base, timeout):
             return httpx2.AsyncClient(base_url=base, transport=httpx2.MockTransport(upstream))
 
-        secrets = {"mcp": {"tool_secrets": {"hw.key": {"value": "private", "allowed_authors": ["alice"],
+        secrets = {"server": LOCAL_SETTINGS["server"], "mcp": {"tool_secrets": {"hw.key": {"value": "private", "allowed_authors": ["alice"],
                             "allowed_targets": [origin + "/users"]}}}}
         with patch.object(repository, "market_rows", lambda endpoint: self.bindings.get(endpoint)), \
                 patch.object(app_module, "record_usage", lambda *args: None), \
@@ -305,7 +316,7 @@ class LiveHttpTests(unittest.TestCase):
                 patch.object(app_module, "settings", return_value=secrets), \
                 live_service(app_module.create_app()) as base:
             async def exercise():
-                async with mcp_client(base + "/market/mcp/managed") as client:
+                async with mcp_client(base + LOCAL_SETTINGS["server"]["context_path"] + "/market/mcp/managed") as client:
                     tools = await client.list_tools()
                     self.assertEqual(set(tools[0].input_schema["properties"]), {"q"})
                     await client.call_tool(name, {"q": "hello"})

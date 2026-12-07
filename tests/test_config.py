@@ -40,11 +40,24 @@ class ConfigTests(unittest.TestCase):
                        "account_migration": {"url": "https://local.example/lookup", "cron": "0 3 * * *"},
                        "mcp": {"baizeagent": {"url": "u", "subscribed": "s", "apiKey": "k"}}})
         result = load(config)
-        self.assertEqual(result["server"], {"host": "0.0.0.0", "port": 9000, "log_level": "debug"})
+        self.assertEqual(result["server"], {"host": "0.0.0.0", "port": 9000, "log_level": "debug",
+                                            "context_path": "/baize-mcp-manage"})
         self.assertEqual(result["database"]["url"], "postgresql+psycopg://remote")
         self.assertEqual(result["textwise"], {"url": ""})
         self.assertEqual(result["account_migration"], {"cron": "0 2 * * *", "url": ""})
         self.assertEqual(result["mcp"]["baizeagent"]["apiKey"], "https://id.local/key")
+
+    def test_context_path(self):
+        config = local_config()
+        for path in ("/apps/service", "apps/service", "/apps/service/"):
+            config["server"]["context_path"] = path
+            remote = {**remote_document(), "server": {"context_path": "/ignored"}}
+            self.assertEqual(load(config, remote)["server"]["context_path"], "/apps/service")
+        for path in (None, False, "", "/", "//apps", "apps//service", "../app", "/a/./b", "bad path",
+                     "/a?b", "/a#b", "/a%2fb", "https://host/app"):
+            config["server"]["context_path"] = path
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "server.context_path"):
+                load(config)
 
     def test_nacos_is_always_consulted(self):
         fetch = Mock(return_value=yaml.safe_dump(remote_document()))
