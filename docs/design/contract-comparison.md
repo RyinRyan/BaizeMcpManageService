@@ -1,5 +1,7 @@
 # 与 br_xingyun_Rel 的接口 / 数据库契约比对
 
+2026-12-07 起，下文路由均相对于 `server.context_path`。完整 URL 增加服务前缀，默认 `/baize-mcp-manage`。方法、请求和响应保持原契约。见[服务上下文根](context-path.md)。
+
 - 旧服务：`BaizeMcpManageService`，分支 `br_xingyun_Rel`，提交 `d0a6d35896a6eadfb23f131a62d357aa4ed5e617`
 - 新实现：当前工作区（Python / FastAPI / FastMCP 4.2.6 重构版）
 - 比对方式：检出旧分支到临时 worktree，逐文件比对 routers、schemas、services、table/mapper；用 SQLAlchemy metadata 对比六张表；用 FastMCP 2.11 的 `HTTPRoute` 字段格式构造旧 `route` JSON，验证当前运行时读取结果。

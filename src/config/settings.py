@@ -2,6 +2,7 @@
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 
 import nacos
@@ -14,7 +15,7 @@ from src.utils.constants import TZ_SHANGHAI
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
 
-DEFAULT_SERVER = {"host": "127.0.0.1", "port": 8000, "log_level": "INFO"}
+DEFAULT_SERVER = {"host": "127.0.0.1", "port": 8000, "log_level": "INFO", "context_path": "/baize-mcp-manage"}
 DATABASE_FIELDS = ("host", "port", "user", "password", "database")
 BAIZE_FIELDS = ("url", "subscribed", "apiKey")
 POOL_FIELDS = ("pool_size", "max_overflow", "pool_timeout")
@@ -159,7 +160,12 @@ def _server(section):
     log_level = section.get("log_level", DEFAULT_SERVER["log_level"])
     if not isinstance(log_level, str) or not log_level.strip():
         raise ValueError("server.log_level must be a non-empty string")
-    return {"host": host.strip(), "port": port, "log_level": log_level.strip()}
+    path = section.get("context_path", DEFAULT_SERVER["context_path"])
+    if (not isinstance(path, str) or not re.fullmatch(r"/?[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?", path)
+            or any(segment in {".", ".."} for segment in path.split("/"))):
+        raise ValueError("server.context_path must contain non-empty URL path segments without dot segments")
+    return {"host": host.strip(), "port": port, "log_level": log_level.strip(),
+            "context_path": "/" + path.strip("/")}
 
 
 def _database(document):

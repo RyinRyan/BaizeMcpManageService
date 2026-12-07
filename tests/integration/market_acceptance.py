@@ -185,7 +185,8 @@ def start_upstream(case):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-url", default="http://127.0.0.1:8000")
+    parser.add_argument("--base-url", default="http://127.0.0.1:8000/baize-mcp-manage",
+                        help="Service URL including its configured context path")
     parser.add_argument("cases", nargs="*", help="Optional unittest case names")
     args = parser.parse_args()
     BASE = args.base_url.rstrip("/")

@@ -13,6 +13,8 @@ from fastmcp.server.middleware import Middleware
 from fastmcp.tools import Tool, ToolResult
 from jsonschema import validate
 from starlette.responses import JSONResponse
+from starlette.applications import Starlette
+from starlette.routing import Mount
 
 from . import repository
 from .catalog import Catalog
@@ -249,7 +251,7 @@ def _gateway(root):
     async def gateway(scope, receive, send):
         if scope["type"] == "http":
             path = scope["path"]
-            prefix = "/market/mcp"
+            prefix = scope["root_path"] + "/market/mcp"
             if path == prefix or path.startswith(prefix + "/"):
                 endpoint = path[len(prefix):]
                 rows = await asyncio.to_thread(repository.market_rows, endpoint)
@@ -263,4 +265,6 @@ def _gateway(root):
                 scope = {**scope, "path": prefix, "raw_path": prefix.encode(),
                          "state": {**scope.get("state", {}), "endpoint": endpoint}}
         await root(scope, receive, send)
-    return RequestDiagnostics(gateway)
+    host = Starlette(routes=[Mount(settings()["server"]["context_path"], app=gateway)],
+                     lifespan=root.router.lifespan_context)
+    return RequestDiagnostics(host)

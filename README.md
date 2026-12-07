@@ -16,7 +16,7 @@ config.yaml 只保留监听地址、日志级别和 Nacos 引导参数；数据�
 
     ./app.sh
 
-默认监听 127.0.0.1:8000；需要供其他机器访问时把 server.host 改为 0.0.0.0。打开 /docs 可看管理 API。服务直接运行在主机上，不使用 Docker。配置只在进程首次读取时加载一次，修改后重启服务生效。
+默认监听 127.0.0.1:8000；需要供其他机器访问时把 server.host 改为 0.0.0.0。打开 `/baize-mcp-manage/docs`（默认配置） 可看管理 API。服务直接运行在主机上，不使用 Docker。配置只在进程首次读取时加载一次，修改后重启服务生效。
 
 打包发布执行 python pack.py，生成 dist/<仓库名>-<时间戳>.zip（时间戳为北京时间 YYYYMMDDHHMMSS；同一秒重复打包会覆盖同名文件，Git 版本与修订信息在打包报告中显示）。压缩包只含 git 跟踪的文件及其当前内容，文件直接位于压缩包根目录、不再包一层目录；未跟踪与被忽略的文件（.venv、__pycache__、.env、dist）不会进入；文本文件按仓库存储的行尾写入，在 Windows 上打包也能直接解压到 Linux 运行。--rev <提交或标签> 归档指定版本，-o 指定输出路径，--prefix app/ 按需在包内加一层目录。设计见 [docs/design/pack-script.md](docs/design/pack-script.md)。
 
@@ -26,6 +26,7 @@ config.yaml 只保留监听地址、日志级别和 Nacos 引导参数；数据�
 
 | config.yaml 配置 | 内容 |
 |---|---|
+| server.context_path | 服务上下文根，默认 `/baize-mcp-manage`。支持多级路径，如 `/platform/baize`。首尾斜杠可省略，每段使用字母、数字或 `-._~`，不允许空段、单独的 `.` 或 `..`。 |
 | server.host、server.port | 服务监听地址和端口，默认 127.0.0.1:8000；需要供其他机器访问时 host 改为 0.0.0.0。 |
 | server.log_level | 日志级别，默认 INFO；可选 TRACE、DEBUG、INFO、SUCCESS、WARNING、ERROR、CRITICAL，大小写均可，同时作用于 loguru 与标准 logging。 |
 | testing.database_roundtrip | 默认 false；为 true 时 `tests/test_database_roundtrip.py` 会在 Nacos 指向的数据库中建表并写入测试数据，只对一次性测试库开启。 |
@@ -84,13 +85,15 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 ## 入口与行为
 
-| 入口 | 功能 |
+所有入口（含 `/docs`、`/redoc`、`/openapi.json`）均相对于 `server.context_path`。网关须保留上下文根转发，客户端和探针也须使用完整路径。无前缀的旧地址返回 404。更改配置后重启服务。详见[上下文根设计](docs/design/context-path.md)。
+
+| 相对于上下文根的入口 | 功能 |
 |---|---|
 | /api_mkt/tool、/api_mkt/tool/{tool_id} | 导入 OpenAPI、列举、查询、更新和删除工具。更新保留原工具 ID 和服务绑定。工具名称全局唯一：新增或改名为已存在的名称时返回「MCP工具名称“{name}”已存在，请更换名称后重试」（导入 400、更新 409）；同一作者按相同地址重新导入视为更新原工具。 |
 | /api_mkt/servers、/api_mkt/servers/{server_id} | 创建、查询、列举、修改和删除市场服务及工具绑定。 |
 | /bz_router/tool、/bz_router/tool/{app_id} | 注册和删除白泽应用工具。重复 operationId 返回 409「[duplicate name] MCP工具名称“{name}”已存在，请更换名称后重试」。 |
 | /mcp_mkt | 原分支的预留路由，源码未定义实际 HTTP 操作。 |
-| /market/mcp/<endpoint> | 按数据库服务绑定发现及调用工具。例：数据库 endpoint 为 /orders，MCP 地址为 /market/mcp/orders。 |
+| /market/mcp/<endpoint> | 按数据库服务绑定发现及调用工具。例：数据库 endpoint 为 /orders，默认完整地址为 `/baize-mcp-manage/market/mcp/orders`。 |
 | /baize/mcp | 按订阅暴露白泽工具，执行时重新校验订阅、取凭据并处理 Dify 流。 |
 
 业务统一从 src/utils/outbound.py 获取客户端。所有业务 HTTP 客户端访问回环地址、rnd.huawei.com 及其子域时直连，并使用宿主机信任的 CA 校验证书。请将企业根 CA 安装到运行服务的账号可用的信任库。其余目标沿用客户端默认代理与证书设置。

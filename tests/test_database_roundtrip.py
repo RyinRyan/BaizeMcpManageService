@@ -9,7 +9,7 @@ import time
 import unittest
 from uuid import uuid4
 
-from src.config.settings import database_url, load_config
+from src.config.settings import database_url, load_config, settings
 
 
 def roundtrip_ready():
@@ -93,6 +93,7 @@ class DatabaseRoundtrip(unittest.TestCase):
 
         with (ThreadingHTTPServer(("127.0.0.1", 0), orders_handler(hits)) as upstream,
               live_service(create_app()) as base):
+            base += settings()["server"]["context_path"]
             Thread(target=upstream.serve_forever, daemon=True).start()
             try:
                 name = "orders_" + uuid4().hex[:12]

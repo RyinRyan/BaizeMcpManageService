@@ -7,6 +7,36 @@ BASE = Path(__file__).resolve().parents[1]
 
 
 class ManagementContractTests(unittest.TestCase):
+    def test_management_routes_under_context_path(self):
+        import asyncio
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import httpx
+        from src.config.settings import load_settings
+
+        config = {"server": {"context_path": "/platform/catalog"},
+                  "nacos": {"server_addresses": "unused", "data_id": "test"}}
+        remote = "database: {url: 'postgresql+psycopg://localhost/test'}\nmcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}"
+        snapshot = load_settings(config, lambda *args: remote)
+        with patch("src.config.settings.database_url", return_value=snapshot["database"]["url"]), patch("src.config.settings.pool_options", return_value={}):
+            from src.mcp_runtime.app import create_app
+        with patch("src.mcp_runtime.app.settings", return_value=snapshot):
+            app = create_app()
+
+        async def check():
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                         trust_env=False) as client:
+                for route in ("/api_mkt/tool", "/bz_router/tool"):
+                    self.assertEqual((await client.post(route)).status_code, 404)
+                    self.assertEqual((await client.post("/platform/catalog" + route)).status_code, 422)
+                response = await client.get("/platform/catalog/api_mkt/tool/")
+                self.assertEqual(response.status_code, 307)
+                self.assertEqual(response.headers["location"], "http://test/platform/catalog/api_mkt/tool")
+
+        with TemporaryDirectory() as directory:
+            app.error_directory = Path(directory)
+            asyncio.run(check())
+
     def test_route_inventory(self):
         def routes(file):
             source = ast.parse((BASE / 'src/mcp_management/routers' / file).read_text(encoding="utf-8"))

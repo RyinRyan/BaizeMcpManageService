@@ -5,8 +5,10 @@
 从项目根目录启动服务后，在第二个 PowerShell 窗口执行：
 
 ```powershell
-.\.venv\Scripts\python.exe tests/integration/market_acceptance.py --base-url http://127.0.0.1:8000
+.\.venv\Scripts\python.exe tests/integration/market_acceptance.py --base-url http://127.0.0.1:8000/baize-mcp-manage
 ```
+
+自定义上下文根时，将 `--base-url` 末尾的 `/baize-mcp-manage` 替换为实际值。下文接口路径均相对于此基址。
 
 如果单独下载脚本，把命令中的 tests/integration/market_acceptance.py 换成下载文件路径。解释器使用服务的虚拟环境。每次执行使用新的工具名、作者、endpoint 和应用 ID。成功或断言失败后按 server、工具的顺序清理当前运行创建的资源。服务自身产生的访问统计会保留。强制终止进程时，可根据输出的资源 ID 清理。
 
