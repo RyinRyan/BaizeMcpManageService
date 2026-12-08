@@ -6,6 +6,7 @@
 
 | 记录 | 主题 | 结论 | 日期 | 关联设计 |
 |---|---|---|---|---|
+| [log-file-storage.md](log-file-storage.md) | 运行日志落文件：日志目录可配置、按天或大小滚动 | 有条件通过：本机 97 项 `OK (skipped=1)`，启动链路检查通过；真实服务冒烟、集成验收与平台采集待补验 | 2026-12-08 | [设计](../design/log-file-storage.md) |
 | [context-path.md](context-path.md) | 全服务路径挂载 | 见验证记录 | 2026-12-07 | [设计](../design/context-path.md) |
 | [logging-loguru.md](logging-loguru.md) | 日志切换到 loguru | 通过；3 项待企业环境补验 | 2026-12-01 | [../design/logging-loguru.md](../design/logging-loguru.md) |
 | [mcp-loopback-proxy.md](mcp-loopback-proxy.md) | MCP 客户端与回环上游的代理处理 | 有条件通过：本机 43 项 `OK`；真实数据库下的三个集成用例待企业环境补验 | 2026-12-01 | [../design/mcp-loopback-proxy.md](../design/mcp-loopback-proxy.md) |

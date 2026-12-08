@@ -6,6 +6,7 @@
 
 | 文档 | 主题 | 状态 | 基线提交 | 关联验证记录 |
 |---|---|---|---|---|
+| [log-file-storage.md](log-file-storage.md) | 运行日志落文件：日志目录可配置、按天或大小滚动、仅交互终端输出 stderr | 已实现 | 99a084e | [验证记录](../verify/log-file-storage.md) |
 | [context-path.md](context-path.md) | 服务上下文根与网关路由 | 已实现 | 06d48ef | [验证记录](../verify/context-path.md) |
 | [service-architecture.md](service-architecture.md) | 单进程 FastMCP 4 服务重构的总体需求与架构 | 已实现 | bc7de94 | [../verify/README.md](../verify/README.md) 的常驻验证手段 |
 | [contract-comparison.md](contract-comparison.md) | 与 br_xingyun_Rel 分支的接口 / 数据库契约比对 | 已完成比对 | bc7de94 | 同上 |

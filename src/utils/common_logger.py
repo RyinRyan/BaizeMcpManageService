@@ -1,12 +1,16 @@
 """Process-wide logging based on loguru.
 
-``setup_logging`` is the single place that configures logging. It installs one loguru sink and
-routes every record of the standard ``logging`` module (uvicorn, FastMCP, SQLAlchemy, httpx, ...)
-into it, so the whole process prints one format with a UTC+8 timestamp.
+``setup_logging`` is the single place that configures logging. It installs the loguru sinks for the
+terminal and for the rotating run log file, and routes every record of the standard ``logging``
+module (uvicorn, FastMCP, SQLAlchemy, httpx, ...) into them, so the whole process writes one format
+with a UTC+8 timestamp.
 """
 import inspect
 import logging
+import os
 import sys
+from datetime import datetime
+from pathlib import Path
 
 from loguru import logger
 
@@ -20,6 +24,11 @@ LEVELS = ("TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL")
 LOG_FORMAT = ("<green>{time:YYYY-MM-DD HH:mm:ss.SSS Z}</green> | <level>{level: <8}</level> | "
               "<cyan>{extra[logger_name]}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
               "<level>{message}</level>")
+# Run log file written under server.log_dir. loguru renames a rotated file to
+# "<name>.<creation time>.log", so every file in the directory still matches the platform's "*.log".
+LOG_FILE_NAME = "baize-mcp-manage.log"
+LOG_MAX_BYTES = 100 * 1024 * 1024
+LOG_RETENTION = "30 days"
 
 
 class InterceptHandler(logging.Handler):
@@ -54,18 +63,48 @@ def _take_over_library_loggers():
         taken.setLevel(logging.NOTSET)
 
 
-def setup_logging(level="INFO", sink=None, *, enqueue=True):
-    """Format all logging through one loguru sink; ``level`` is the ``server.log_level`` value.
+def _rotate_daily_or_full(message, file):
+    """Start a new file once a record belongs to another UTC+8 day or would push the file past LOG_MAX_BYTES."""
+    file.seek(0, os.SEEK_END)
+    last_write = datetime.fromtimestamp(os.fstat(file.fileno()).st_mtime, TZ_UTC_8)
+    day = message.record["time"].astimezone(TZ_UTC_8).date()
+    return last_write.date() != day or file.tell() + len(message) > LOG_MAX_BYTES
 
-    Records go to the current ``sys.stderr`` unless ``sink`` is given. Returns the loguru handler id.
+
+def _is_terminal(stream):
+    """True when ``stream`` is shown to a person; False when it is redirected, for example to terminal.log."""
+    isatty = getattr(stream, "isatty", None)
+    try:
+        return callable(isatty) and bool(isatty())
+    except (ValueError, OSError):
+        return False
+
+
+def setup_logging(level="INFO", sink=None, log_dir=None, *, enqueue=True):
+    """Format all logging through loguru sinks; ``level`` is the ``server.log_level`` value.
+
+    Records go to ``<log_dir>/LOG_FILE_NAME`` when ``log_dir`` is given. The terminal receives them
+    through ``sink`` when it is given, otherwise through the current ``sys.stderr`` unless the run
+    log file replaces it and stderr is redirected. Returns the loguru handler ids as
+    ``(terminal, file)``; a sink that was not installed is ``None``.
     Calling it again replaces the previous configuration.
     """
     name = str(level).strip().upper()
     if name not in LEVELS:
         raise ValueError(f"Invalid server.log_level {level!r}; expected one of {', '.join(LEVELS)}")
     logger.remove()
-    handler_id = logger.add(sys.stderr if sink is None else sink, format=LOG_FORMAT, level=name,
-                            enqueue=enqueue, backtrace=True, diagnose=False)
+    options = {"format": LOG_FORMAT, "level": name, "enqueue": enqueue, "backtrace": True, "diagnose": False}
+    file_target = None if not log_dir else Path(log_dir) / LOG_FILE_NAME
+    terminal_target = sink
+    if terminal_target is None and (file_target is None or _is_terminal(sys.stderr)):
+        terminal_target = sys.stderr
+    terminal_id = None if terminal_target is None else logger.add(terminal_target, **options)
+    file_id = None
+    if file_target is not None:
+        # A directory that cannot be created or opened must stop the service: the run log file is
+        # the output the log platform collects.
+        file_id = logger.add(file_target, rotation=_rotate_daily_or_full, retention=LOG_RETENTION,
+                             encoding="utf-8", **options)
     logger.configure(patcher=_patch_record)
     root = logging.getLogger()
     for existing in [handler for handler in root.handlers if isinstance(handler, InterceptHandler)]:
@@ -73,4 +112,4 @@ def setup_logging(level="INFO", sink=None, *, enqueue=True):
     root.addHandler(InterceptHandler())
     root.setLevel(logger.level(name).no)
     _take_over_library_loggers()
-    return handler_id
+    return terminal_id, file_id

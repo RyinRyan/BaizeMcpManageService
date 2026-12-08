@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 import yaml
 
-from src.config.settings import load_config, load_settings
+from src.config.settings import SERVICE_DIR, load_config, load_settings
 
 
 def local_config():
@@ -41,7 +41,8 @@ class ConfigTests(unittest.TestCase):
                        "mcp": {"baizeagent": {"url": "u", "subscribed": "s", "apiKey": "k"}}})
         result = load(config)
         self.assertEqual(result["server"], {"host": "0.0.0.0", "port": 9000, "log_level": "debug",
-                                            "context_path": "/baize-mcp-manage"})
+                                            "context_path": "/baize-mcp-manage",
+                                            "log_dir": str(SERVICE_DIR / "applog" / "logs")})
         self.assertEqual(result["database"]["url"], "postgresql+psycopg://remote")
         self.assertEqual(result["textwise"], {"url": ""})
         self.assertEqual(result["account_migration"], {"cron": "0 2 * * *", "url": ""})
@@ -57,6 +58,26 @@ class ConfigTests(unittest.TestCase):
                      "/a?b", "/a#b", "/a%2fb", "https://host/app"):
             config["server"]["context_path"] = path
             with self.subTest(path=path), self.assertRaisesRegex(ValueError, "server.context_path"):
+                load(config)
+
+    def test_log_dir(self):
+        config = local_config()
+        # A relative directory is anchored at the service directory, whatever the working directory is.
+        self.assertEqual(load(config)["server"]["log_dir"], str(SERVICE_DIR / "applog" / "logs"))
+        config["server"]["log_dir"] = " ./var/log/baize "
+        self.assertEqual(load(config)["server"]["log_dir"], str(SERVICE_DIR / "var" / "log" / "baize"))
+        absolute = Path(tempfile.gettempdir()).resolve() / "baize-logs"
+        config["server"]["log_dir"] = str(absolute)
+        self.assertEqual(load(config)["server"]["log_dir"], str(absolute))
+        # A null value selects the default, like the other optional server fields.
+        config["server"]["log_dir"] = None
+        self.assertEqual(load(config)["server"]["log_dir"], str(SERVICE_DIR / "applog" / "logs"))
+        self.assertEqual(load({"nacos": config["nacos"]})["server"]["log_dir"],
+                         str(SERVICE_DIR / "applog" / "logs"))
+        for bad in ("", "   ", 3, True, ["logs"], "{time}/logs", "logs/{app}"):
+            config["server"]["log_dir"] = bad
+            with self.subTest(log_dir=bad), \
+                    self.assertRaisesRegex(ValueError, "server.log_dir must be a non-empty directory path"):
                 load(config)
 
     def test_nacos_is_always_consulted(self):

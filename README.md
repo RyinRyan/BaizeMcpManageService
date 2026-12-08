@@ -12,13 +12,13 @@
 
 生产机不能联网时，在联网机器上执行 python -m pip download -r requirements.txt -d wheels --only-binary=:all: 下载全部 wheel（下载机与生产机的平台或 Python 版本不同时加 --platform manylinux2014_x86_64 --python-version 3.11 --implementation cp），把 wheels 目录拷到生产机后执行 python -m pip install --no-index --find-links=wheels -r requirements.txt。
 
-config.yaml 只保留监听地址、日志级别和 Nacos 引导参数；数据库账号、白泽服务地址等敏感配置在 Nacos 中维护。确认 config.yaml 的 server 与 nacos 段后启动：
+config.yaml 只保留监听地址、日志级别、日志目录和 Nacos 引导参数；数据库账号、白泽服务地址等敏感配置在 Nacos 中维护。确认 config.yaml 的 server 与 nacos 段后启动：
 
     ./app.sh
 
 默认监听 127.0.0.1:8000；需要供其他机器访问时把 server.host 改为 0.0.0.0。打开 `/baize-mcp-manage/docs`（默认配置） 可看管理 API。服务直接运行在主机上，不使用 Docker。配置只在进程首次读取时加载一次，修改后重启服务生效。
 
-打包发布执行 python pack.py，生成 dist/<仓库名>-<时间戳>.zip（时间戳为北京时间 YYYYMMDDHHMMSS；同一秒重复打包会覆盖同名文件，Git 版本与修订信息在打包报告中显示）。压缩包只含 git 跟踪的文件及其当前内容，文件直接位于压缩包根目录、不再包一层目录；未跟踪与被忽略的文件（.venv、__pycache__、.env、dist）不会进入；文本文件按仓库存储的行尾写入，在 Windows 上打包也能直接解压到 Linux 运行。--rev <提交或标签> 归档指定版本，-o 指定输出路径，--prefix app/ 按需在包内加一层目录。设计见 [docs/design/pack-script.md](docs/design/pack-script.md)。
+打包发布执行 python pack.py，生成 dist/<仓库名>-<时间戳>.zip（时间戳为北京时间 YYYYMMDDHHMMSS；同一秒重复打包会覆盖同名文件，Git 版本与修订信息在打包报告中显示）。压缩包只含 git 跟踪的文件及其当前内容，文件直接位于压缩包根目录、不再包一层目录；未跟踪与被忽略的文件（.venv、__pycache__、.env、dist、applog）不会进入；文本文件按仓库存储的行尾写入，在 Windows 上打包也能直接解压到 Linux 运行。--rev <提交或标签> 归档指定版本，-o 指定输出路径，--prefix app/ 按需在包内加一层目录。设计见 [docs/design/pack-script.md](docs/design/pack-script.md)。
 
 ## 配置与数据库
 
@@ -29,6 +29,7 @@ config.yaml 只保留监听地址、日志级别和 Nacos 引导参数；数据�
 | server.context_path | 服务上下文根，默认 `/baize-mcp-manage`。支持多级路径，如 `/platform/baize`。首尾斜杠可省略，每段使用字母、数字或 `-._~`，不允许空段、单独的 `.` 或 `..`。 |
 | server.host、server.port | 服务监听地址和端口，默认 127.0.0.1:8000；需要供其他机器访问时 host 改为 0.0.0.0。 |
 | server.log_level | 日志级别，默认 INFO；可选 TRACE、DEBUG、INFO、SUCCESS、WARNING、ERROR、CRITICAL，大小写均可，同时作用于 loguru 与标准 logging。 |
+| server.log_dir | 运行日志文件目录，默认 `./applog/logs`，日志文件名固定为 `baize-mcp-manage.log`。相对路径以服务目录（main.py 所在目录）为基准，与启动时所在的目录无关；对接日志观测平台时填写平台要求的目录，如 `/applog/logs`。不能为空，不能含花括号。 |
 | testing.database_roundtrip | 默认 false；为 true 时 `tests/test_database_roundtrip.py` 会在 Nacos 指向的数据库中建表并写入测试数据，只对一次性测试库开启。 |
 | nacos.server_addresses | Nacos 地址，如 nacos.example.invalid:8848。服务启动时必须能访问，否则无法启动。 |
 | nacos.namespace | Nacos 命名空间 ID。 |
@@ -79,9 +80,11 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 ## 日志
 
-进程内所有日志统一由 loguru 写入 stderr，包括 uvicorn 的启动与访问日志，以及 FastMCP、SQLAlchemy、httpx 等经标准 logging 模块写出的记录；FastMCP 与 uvicorn 自带的 handler 会被移除，避免出现不带时间戳的格式。每行形如 `2026-12-01 10:49:30.609 +08:00 | INFO     | src.mcp_management.services.tool_service:import_tools_from_spec:43 - Spec demo parse success.`，依次为时间、级别、来源 logger:函数:行号、消息，异常堆栈紧跟在消息之后且不输出变量值。时间戳固定为 UTC+8（Asia/Shanghai），不随主机时区变化。终端下自动着色，重定向到文件时为纯文本；写入经由后台队列，不阻塞事件循环。配置入口为 src/utils/common_logger.py 的 setup_logging，业务代码通过 from src.utils.common_logger import logger 取得 logger，占位符使用 {}（不支持 %s），logger.exception 自动附带堆栈。
+进程内所有日志统一由 loguru 写入运行日志文件，包括 uvicorn 的启动与访问日志，以及 FastMCP、SQLAlchemy、httpx 等经标准 logging 模块写出的记录；FastMCP 与 uvicorn 自带的 handler 会被移除，避免出现不带时间戳的格式。运行日志文件是 `server.log_dir`（默认 `./applog/logs`）下的 `baize-mcp-manage.log`，对接日志观测平台时把 `server.log_dir` 改为平台要求的目录（如 `/applog/logs`）。日志目录不存在时自动创建，目录不可写时服务启动失败。记录跨天（北京时间）或单文件超过 100 MB 时滚动，旧文件改名为 `baize-mcp-manage.<创建时间>.log`，仍匹配平台的 `*.log`；每次滚动时删除 30 天前的旧文件。
 
-将 `config.yaml` 中的 `server.log_level` 设为 `DEBUG` 并重启后，stderr 会输出 HTTP 请求方法、原始路径、查询参数及已读取的 JSON 或表单参数。HTTP 4xx、5xx 或未处理异常会在服务工作目录的 `logs/request-errors/` 中生成独立的 JSON 文件，文件名与日志中的 `request_id` 对应。DEBUG 日志和错误文件都记录请求中存在的 `x-user-id`、`x-app-id`，请求头采集仅限这两个字段。错误文件的生成独立于日志级别。详见 [HTTP 请求日志与失败记录](docs/design/request-diagnostics.md)。
+只有在交互式终端中启动（stderr 是终端）时才同时输出到 stderr；stderr 被重定向时（例如经 `./app.sh` 启动）只写日志文件，`../applog/terminal.log` 只保留日志接管之前的进程原始输出，例如 config.yaml 缺失或 Nacos 不可达时的启动报错。每行形如 `2026-12-01 10:49:30.609 +08:00 | INFO     | src.mcp_management.services.tool_service:import_tools_from_spec:43 - Spec demo parse success.`，依次为时间、级别、来源 logger:函数:行号、消息，异常堆栈紧跟在消息之后且不输出变量值。时间戳固定为 UTC+8（Asia/Shanghai），不随主机时区变化。日志文件为 UTF-8 纯文本，终端下自动着色；写入经由后台队列，不阻塞事件循环。配置入口为 src/utils/common_logger.py 的 setup_logging，业务代码通过 from src.utils.common_logger import logger 取得 logger，占位符使用 {}（不支持 %s），logger.exception 自动附带堆栈。设计见 [运行日志落文件](docs/design/log-file-storage.md) 与 [日志切换到 loguru](docs/design/logging-loguru.md)。
+
+将 `config.yaml` 中的 `server.log_level` 设为 `DEBUG` 并重启后，日志会输出 HTTP 请求方法、原始路径、查询参数及已读取的 JSON 或表单参数；DEBUG 级别下日志量明显增大，排查后应改回 INFO。HTTP 4xx、5xx 或未处理异常会在服务工作目录的 `logs/request-errors/` 中生成独立的 JSON 文件，文件名与日志中的 `request_id` 对应。DEBUG 日志和错误文件都记录请求中存在的 `x-user-id`、`x-app-id`，请求头采集仅限这两个字段。错误文件的生成独立于日志级别。详见 [HTTP 请求日志与失败记录](docs/design/request-diagnostics.md)。
 
 ## 入口与行为
 
@@ -106,7 +109,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 - main.py、app.sh、src/config/settings.py、src/mcp_runtime/app.py：进程入口、config.yaml 引导配置与 Nacos 配置加载、两套 MCP 应用、REST 挂载及生命周期。
 - pack.py：把 git 跟踪的文件归档为 dist/<仓库名>-<时间戳>.zip，仅用标准库与 git。
-- src/utils/common_logger.py：loguru 统一日志出口，拦截标准 logging 并为每行加 UTC+8 时间戳。
+- src/utils/common_logger.py：loguru 统一日志出口，拦截标准 logging，为每行加 UTC+8 时间戳，并写入 `server.log_dir` 下按天滚动的运行日志文件。
 - AGENTS.md、docs/design、docs/verify：开发规范、验证规范，以及需求设计文档与验证文档的归档；改动前先读 AGENTS.md。
 - src/mcp_management：管理 API、请求/响应模型、事务内写入。
 - src/database：与原表对应的 SQLAlchemy 模型及 mapper。

@@ -14,8 +14,10 @@ from sqlalchemy.exc import ArgumentError
 from src.utils.constants import TZ_SHANGHAI
 
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
+SERVICE_DIR = CONFIG_PATH.parent
 
-DEFAULT_SERVER = {"host": "127.0.0.1", "port": 8000, "log_level": "INFO", "context_path": "/baize-mcp-manage"}
+DEFAULT_SERVER = {"host": "127.0.0.1", "port": 8000, "log_level": "INFO", "context_path": "/baize-mcp-manage",
+                  "log_dir": str(SERVICE_DIR / "applog" / "logs")}
 DATABASE_FIELDS = ("host", "port", "user", "password", "database")
 BAIZE_FIELDS = ("url", "subscribed", "apiKey")
 POOL_FIELDS = ("pool_size", "max_overflow", "pool_timeout")
@@ -165,7 +167,18 @@ def _server(section):
             or any(segment in {".", ".."} for segment in path.split("/"))):
         raise ValueError("server.context_path must contain non-empty URL path segments without dot segments")
     return {"host": host.strip(), "port": port, "log_level": log_level.strip(),
-            "context_path": "/" + path.strip("/")}
+            "context_path": "/" + path.strip("/"), "log_dir": _log_dir(section.get("log_dir"))}
+
+
+def _log_dir(value):
+    """Resolve the log directory: an absolute path is kept, a relative one sits under the service directory."""
+    if value is None:
+        return DEFAULT_SERVER["log_dir"]
+    # Braces would be expanded by loguru as time placeholders in the file path.
+    if not isinstance(value, str) or not value.strip() or "{" in value or "}" in value:
+        raise ValueError("server.log_dir must be a non-empty directory path without braces")
+    directory = Path(value.strip())
+    return str(directory if directory.is_absolute() else SERVICE_DIR / directory)
 
 
 def _database(document):

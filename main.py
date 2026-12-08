@@ -7,6 +7,7 @@ if __name__ == "__main__":
     import uvicorn
     server = settings()["server"]
     # Runs after src.mcp_runtime.app imported FastMCP, so the takeover of its self-configured logger takes effect.
-    setup_logging(server["log_level"])
+    # The run log file goes to server.log_dir; stderr only receives records while it is an interactive terminal.
+    setup_logging(server["log_level"], log_dir=server["log_dir"])
     # log_config=None keeps uvicorn from installing its own handlers; its records flow through loguru like all others.
     uvicorn.run(create_app(), host=server["host"], port=server["port"], log_config=None)

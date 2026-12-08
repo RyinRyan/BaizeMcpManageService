@@ -1,8 +1,18 @@
-"""Logging setup and HTTP request diagnostics: format, takeover of library loggers, redaction and error records."""
+"""Logging setup and HTTP request diagnostics: format, run log file, takeover of library loggers, redaction, error records."""
+import io
 import json
+import logging
+import os
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from uuid import uuid4
 
 import httpx
 from fastapi import FastAPI, Request
@@ -10,16 +20,67 @@ from fastapi.responses import JSONResponse
 
 from src.utils.request_diagnostics import MAX_BODY_BYTES, RequestDiagnostics
 
-import io
-import logging
-import sys
-import unittest
-from datetime import datetime
-
 from loguru import logger
 
-from src.utils.common_logger import InterceptHandler, setup_logging
+from src.utils.common_logger import LOG_FILE_NAME, InterceptHandler, _rotate_daily_or_full, setup_logging
 from src.utils.constants import TZ_UTC_8
+
+
+class Stream(io.StringIO):
+    """Stand-in for sys.stderr whose terminal behaviour is chosen by the test."""
+
+    def __init__(self, terminal):
+        super().__init__()
+        self.terminal = terminal
+
+    def isatty(self):
+        return self.terminal
+
+
+class Message(str):
+    """Loguru message carrying the record time the rotation rule inspects."""
+
+    def __new__(cls, text, moment):
+        message = super().__new__(cls, text)
+        message.record = {"time": moment}
+        return message
+
+
+def run_log_directory(test):
+    """Create an empty directory for a run log and remove it after the test.
+
+    tempfile.TemporaryDirectory() is deliberately not used: Python 3.13 gives it a private ACL on
+    Windows that a process inside a restricted sandbox cannot read back.
+    """
+    directory = Path(tempfile.gettempdir()) / f"baize-test-logging-{uuid4().hex}"
+    directory.mkdir()
+    test.addCleanup(remove_directory, directory)
+    return directory
+
+
+def remove_directory(directory):
+    """Delete a directory holding a run log.
+
+    The sink is stopped first because Windows cannot delete an open log file; a scanner may still hold
+    freshly written files for a moment, so the removal is retried briefly.
+    """
+    logger.remove()
+    for _ in range(5):
+        try:
+            shutil.rmtree(directory)
+            return
+        except OSError:
+            time.sleep(0.2)
+    shutil.rmtree(directory)
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+def backdate(path, moment):
+    """Make ``path`` look like it was last written at ``moment``."""
+    os.utime(path, (moment.timestamp(), moment.timestamp()))
 
 
 def taken_over_loggers():
@@ -148,12 +209,20 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual(len(self.lines), 1, self.lines)
         self.assertTrue(self.lines[0].endswith(" - notice\n"))
 
+    def use_stderr(self, terminal):
+        """Replace sys.stderr with a stream that reports whether it is a terminal."""
+        stderr, sys.stderr = sys.stderr, Stream(terminal)
+        self.addCleanup(setattr, sys, "stderr", stderr)
+        return sys.stderr
+
     def test_default_sink_writes_to_current_stderr(self):
         stderr, sys.stderr = sys.stderr, io.StringIO()
         self.addCleanup(setattr, sys, "stderr", stderr)
-        setup_logging("INFO", enqueue=False)
+        terminal_id, file_id = setup_logging("INFO", enqueue=False)
         logger.info("to stderr")
         self.assertIn(" - to stderr\n", sys.stderr.getvalue())
+        self.assertIsNotNone(terminal_id)
+        self.assertIsNone(file_id)
 
     def test_default_sink_queues_writes(self):
         setup_logging("INFO", sink=self.lines.append)
@@ -161,6 +230,102 @@ class LoggingTests(unittest.TestCase):
         logger.complete()
         self.assertEqual(len(self.lines), 1, self.lines)
         self.assertTrue(self.lines[0].endswith(" - queued\n"))
+
+
+    def test_run_log_file_receives_every_record_without_colors(self):
+        directory = run_log_directory(self) / "nested" / "logs"  # created together with the file
+        stderr = self.use_stderr(terminal=False)
+        terminal_id, file_id = setup_logging("INFO", log_dir=directory, enqueue=False)
+        self.assertIsNone(terminal_id)
+        self.assertIsNotNone(file_id)
+        logger.info("from loguru {}", 1)
+        logging.getLogger("uvicorn.access").info("GET /docs")
+        logger.complete()
+        run_log = read(directory / LOG_FILE_NAME)
+        lines = run_log.splitlines()
+        self.assertEqual(len(lines), 2, run_log)
+        for line in lines:
+            self.assertRegex(line, r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \+08:00 \| INFO +\| [\w.]+:\w+:\d+ - .+$")
+        self.assertTrue(lines[0].endswith(" - from loguru 1"), lines[0])
+        self.assertIn("| uvicorn.access:", lines[1])
+        self.assertTrue(lines[1].endswith(" - GET /docs"), lines[1])
+        self.assertTrue(run_log.endswith("\n"))
+        self.assertNotIn("\x1b", run_log)
+        self.assertEqual(stderr.getvalue(), "")  # a redirected stderr is replaced by the run log
+        self.assertEqual([path.name for path in directory.iterdir()], [LOG_FILE_NAME])
+
+    def test_interactive_terminal_keeps_receiving_records(self):
+        directory = run_log_directory(self)
+        stderr = self.use_stderr(terminal=True)
+        terminal_id, file_id = setup_logging("INFO", log_dir=directory, enqueue=False)
+        self.assertIsNotNone(terminal_id)
+        self.assertIsNotNone(file_id)
+        logger.info("both outputs")
+        logger.complete()
+        self.assertIn(" - both outputs\n", stderr.getvalue())
+        self.assertIn(" - both outputs\n", read(directory / LOG_FILE_NAME))
+
+    def test_run_log_is_appended_to_across_restarts(self):
+        directory = run_log_directory(self)
+        self.use_stderr(terminal=False)
+        setup_logging("INFO", log_dir=directory, enqueue=False)
+        logger.info("first start")
+        setup_logging("INFO", log_dir=directory, enqueue=False)
+        logger.info("second start")
+        logger.complete()
+        self.assertEqual([line.rsplit(" - ", 1)[-1] for line in read(directory / LOG_FILE_NAME).splitlines()],
+                         ["first start", "second start"])
+
+    def test_unwritable_log_directory_stops_startup(self):
+        blocker = run_log_directory(self) / "blocker"
+        blocker.write_text("not a directory", encoding="utf-8")
+        self.use_stderr(terminal=False)
+        with self.assertRaises(OSError):
+            setup_logging("INFO", log_dir=blocker, enqueue=False)
+        self.assertFalse((blocker / LOG_FILE_NAME).exists())
+
+    def test_run_log_rotates_on_a_new_day_and_keeps_the_log_extension(self):
+        directory = run_log_directory(self)
+        self.use_stderr(terminal=False)
+        setup_logging("INFO", log_dir=directory, enqueue=False)
+        current = directory / LOG_FILE_NAME
+        logger.info("written yesterday")
+        logger.complete()
+        backdate(current, datetime.now(TZ_UTC_8) - timedelta(days=1))
+        logger.info("written today")
+        logger.complete()
+        rotated, = [path for path in directory.iterdir() if path != current]
+        self.assertRegex(rotated.name, r"^baize-mcp-manage\.\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_\d{6}\.log$")
+        self.assertEqual(read(rotated).rstrip().rsplit(" - ", 1)[-1], "written yesterday")
+        self.assertEqual(read(current).rstrip().rsplit(" - ", 1)[-1], "written today")
+
+    def test_rotation_rule_starts_a_new_file_for_another_day_or_a_full_file(self):
+        path = run_log_directory(self) / LOG_FILE_NAME
+        now = datetime.now(TZ_UTC_8)
+        with patch("src.utils.common_logger.LOG_MAX_BYTES", 12):
+            path.write_text("x" * 10, encoding="utf-8")
+            with path.open("a", encoding="utf-8") as file:
+                self.assertFalse(_rotate_daily_or_full(Message("12", now), file))  # same day, still fits
+                self.assertTrue(_rotate_daily_or_full(Message("123", now), file))  # one byte too many
+                backdate(path, now - timedelta(days=1))
+                self.assertTrue(_rotate_daily_or_full(Message("", now), file))
+
+    def test_expired_run_logs_are_removed_at_rotation(self):
+        directory = run_log_directory(self)
+        self.use_stderr(terminal=False)
+        expired = directory / "baize-mcp-manage.2000-01-01_00-00-00_000000.log"
+        expired.write_text("expired", encoding="utf-8")
+        backdate(expired, datetime(2000, 1, 1, tzinfo=TZ_UTC_8))
+        setup_logging("INFO", log_dir=directory, enqueue=False)
+        current = directory / LOG_FILE_NAME
+        logger.info("before rotation")
+        logger.complete()
+        self.assertTrue(expired.is_file())  # retention runs only when a file is rotated
+        backdate(current, datetime.now(TZ_UTC_8) - timedelta(days=1))
+        logger.info("after rotation")
+        logger.complete()
+        self.assertFalse(expired.exists())
+        self.assertEqual(read(current).rstrip().rsplit(" - ", 1)[-1], "after rotation")
 
 
 class RequestDiagnosticsTests(unittest.IsolatedAsyncioTestCase):

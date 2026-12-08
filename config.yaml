@@ -9,6 +9,9 @@ server:
   port: 8000
   context_path: /baize-mcp-manage
   log_level: INFO
+  # 运行日志文件目录，文件名固定为 baize-mcp-manage.log。相对路径以服务目录（main.py 所在目录）为基准；
+  # 对接日志观测平台时按平台要求填写，例如 /applog/logs。
+  log_dir: ./applog/logs
 
 # 仅测试使用。为 true 时 tests/test_database_roundtrip.py 会从 Nacos 读取的数据库里建表并写入测试数据，
 # 请只在一次性测试库上开启。

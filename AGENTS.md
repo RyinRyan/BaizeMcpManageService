@@ -6,7 +6,7 @@
 
 - 单进程 FastMCP 4 服务：管理 REST API 与两套 MCP 应用共用同一端口、同一 PostgreSQL 数据库（六张表）。
 - 入口 `main.py`：读取 `config.yaml` 的引导配置并拉取 Nacos 配置 → `setup_logging` → `uvicorn.run(create_app(), log_config=None)`。
-- 部署形态：在主机上以 `./app.sh` 或 `python main.py` 直接运行，不使用 Docker；日志只写 stderr，不落文件。
+- 部署形态：在主机上以 `./app.sh` 或 `python main.py` 直接运行，不使用 Docker；运行日志写入 `server.log_dir`（默认 `./applog/logs/baize-mcp-manage.log`），只在交互式终端中同时输出到 stderr。
 - Python 3.11+（fastmcp 4.2.6、fastapi、uvicorn 等均要求 Python >=3.11）。依赖以 `requirements.txt` 为准，全部可从公共 PyPI 取得 wheel；使用企业源时需确认其已同步这些版本。
 
 ## 目录结构
@@ -58,6 +58,7 @@
 4. 时间固定 UTC+8，格式由 `LOG_FORMAT` 统一。不要在格式里加 `{exception}`（loguru 自动追加，重复会打印两遍）；`diagnose=False` 是有意为之，避免堆栈打印变量值泄露密钥，不要改回。
 5. uvicorn、FastMCP 等自带的 handler 由 `setup_logging` 接管；`main.py` 中 `uvicorn.run(..., log_config=None)` 必须保留，`setup_logging` 必须在导入 `src.mcp_runtime.app` 之后调用。
 6. 日志消息用英文，与现有记录一致；面向用户的响应文案可沿用中文。
+7. 运行日志文件只由 `setup_logging` 的文件 sink 写入：目录取自 `server.log_dir`（相对路径以服务目录为基准），文件名、滚动与保留策略是 `common_logger.py` 的模块常量。业务代码不要另开文件 sink，也不要直接写日志文件。
 
 ### 管理 API（`src/mcp_management`）
 
@@ -112,7 +113,7 @@
 
 1. 语法：`python -m compileall -q main.py pack.py src tests` 无输出。
 2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`，打包对应 `tests/test_pack.py`，import 位置与模块 docstring 对应 `tests/test_code_style.py`。
-3. 冒烟：能连到数据库与 Nacos 时执行 `python main.py`，访问 `{server.context_path}/docs` 返回 200，stderr 中 uvicorn 与业务日志都是 `时间 +08:00 | 级别 | 来源:函数:行号 - 消息` 格式。
+3. 冒烟：能连到数据库与 Nacos 时执行 `python main.py`，访问 `{server.context_path}/docs` 返回 200，`server.log_dir` 下的运行日志文件中 uvicorn 与业务日志都是 `时间 +08:00 | 级别 | 来源:函数:行号 - 消息` 格式。
 4. 文档：README 的配置表、入口与行为表与实际一致；非平凡改动在 `docs/` 归档设计与验证记录（见下文）。
 
 ### 按改动类型追加
@@ -122,7 +123,7 @@
 | 管理 API 路由、模型、错误码 | `tests/test_management_contract.py` 通过；对照 [docs/design/contract-comparison.md](docs/design/contract-comparison.md) 逐项核对；运行 `tests/integration/market_acceptance.py` |
 | 数据库模型、mapper | `tests/test_database_roundtrip.py` 实际执行（一次性 PostgreSQL + `testing.database_roundtrip: true`，用完关闭） |
 | MCP 运行时、OpenAPI 编译、Dify 流 | `tests/test_core.py`、`tests/test_publication.py`；具备 fastmcp 4.2.6 与 httpx2 的环境必须让 `tests/test_fastmcp_live.py` 执行而非跳过 |
-| 日志 | `tests/test_logging.py`；启动后检查 stderr 格式与无敏感信息 |
+| 日志 | `tests/test_logging.py`；启动后检查运行日志文件的格式与无敏感信息 |
 | requirements | 新增依赖能从企业包源安装；在部署主机上 `python -c "import <包>"` 成功，`pip check` 无冲突 |
 | config.yaml 结构 | `tests/test_config.py`；README 配置表 |
 
