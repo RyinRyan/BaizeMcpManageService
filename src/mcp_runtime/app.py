@@ -5,7 +5,7 @@ from copy import deepcopy
 import json
 from typing import Any
 
-from src.utils.outbound import async_client
+from src.utils.outbound import async_client, textwise_client
 from fastapi import FastAPI
 from fastmcp import FastMCP
 from fastmcp.server.dependencies import get_context, get_http_request
@@ -229,7 +229,7 @@ def create_app():
             await stack.enter_async_context(baize_app.lifespan(app))
             url = settings().get("textwise", {}).get("url")
             if url:
-                client = await stack.enter_async_context(async_client(url, timeout=2))
+                client = await stack.enter_async_context(textwise_client(url, timeout=2))
                 # The context-path host starts this lifespan with the outer Starlette app, while management
                 # routes read request.app.state from root; the directory must live on the app that serves them.
                 root.state.author_directory = AuthorDirectory(client)

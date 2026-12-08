@@ -42,3 +42,11 @@ def async_client(url: str, timeout: float) -> httpx.AsyncClient:
 
 def upstream_client(base_url: str, timeout: float) -> httpx2.AsyncClient:
     return httpx2.AsyncClient(base_url=base_url, timeout=timeout, **outbound_options(base_url))
+
+
+def textwise_client(url: str, timeout: float) -> httpx.AsyncClient:
+    """Skip TLS verification only for production Textwise user lookups."""
+    target = httpx.URL(url)
+    if target.scheme == "https" and target.host == "xingyun.rnd.huawei.com" and target.port in (None, 443):
+        return httpx.AsyncClient(base_url=url, timeout=timeout, trust_env=False, verify=False)
+    return async_client(url, timeout)
