@@ -101,6 +101,13 @@
 6. import 只写在模块顶部，禁止在函数内部 import。生产代码（`main.py`、`pack.py`、`src/`）确实无法上提的例外登记在 `tests/test_code_style.py` 的 `FUNCTION_LEVEL_IMPORTS` 并写明原因，该名单只减不增。
 7. 以上两条由 `tests/test_code_style.py` 静态检查：生产代码不得出现函数内 import，`main.py`、`pack.py`、`src/`、`tests/` 下每个 `.py` 文件必须有模块 docstring。
 
+### CodeCheck 提交前自检（MR !12）
+
+以下规则同时适用于业务代码和测试代码。提交前逐行检查本次新增和修改的 Python 代码。
+
+- **G.CTL.03** 单个 `if`、`elif` 或 `while` 条件最多包含 3 个布尔子表达式。按判断项计数，换行不会减少判断项。超过上限时，拆分前置校验或合并同类判断。例如，校验日志目录时，先确认路径是字符串，再用 `any(char in value for char in "{}")` 统一检查左右花括号，保留短路求值顺序。
+- **G.FMT.02** 每行最多 120 个字符，包含缩进、注释、模块文档字符串和正则表达式。优先精简过长的模块说明。断言过长时先将参数分行，正则仍过长时在括号内用相邻原始字符串分段，避免引入额外空格或改变匹配语义。
+
 ### Git
 
 1. 提交标题用英文祈使句、单行概括（如 `Add live HTTP and MCP lifecycle acceptance tests`），一次提交只做一个主题。

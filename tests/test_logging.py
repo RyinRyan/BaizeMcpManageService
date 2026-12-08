@@ -1,4 +1,4 @@
-"""Logging setup and HTTP request diagnostics: format, run log file, takeover of library loggers, redaction, error records."""
+"""Tests for logging, HTTP diagnostics, redaction and error records."""
 import io
 import json
 import logging
@@ -245,7 +245,8 @@ class LoggingTests(unittest.TestCase):
         lines = run_log.splitlines()
         self.assertEqual(len(lines), 2, run_log)
         for line in lines:
-            self.assertRegex(line, r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \+08:00 \| INFO +\| [\w.]+:\w+:\d+ - .+$")
+            self.assertRegex(
+                line, r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \+08:00 \| INFO +\| [\w.]+:\w+:\d+ - .+$")
         self.assertTrue(lines[0].endswith(" - from loguru 1"), lines[0])
         self.assertIn("| uvicorn.access:", lines[1])
         self.assertTrue(lines[1].endswith(" - GET /docs"), lines[1])
@@ -307,6 +308,7 @@ class LoggingTests(unittest.TestCase):
             with path.open("a", encoding="utf-8") as file:
                 self.assertFalse(_rotate_daily_or_full(Message("12", now), file))  # same day, still fits
                 self.assertTrue(_rotate_daily_or_full(Message("123", now), file))  # one byte too many
+                self.assertTrue(_rotate_daily_or_full(Message("中", now), file))
                 backdate(path, now - timedelta(days=1))
                 self.assertTrue(_rotate_daily_or_full(Message("", now), file))
 

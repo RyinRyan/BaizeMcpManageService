@@ -68,7 +68,7 @@ def _rotate_daily_or_full(message, file):
     file.seek(0, os.SEEK_END)
     last_write = datetime.fromtimestamp(os.fstat(file.fileno()).st_mtime, TZ_UTC_8)
     day = message.record["time"].astimezone(TZ_UTC_8).date()
-    return last_write.date() != day or file.tell() + len(message) > LOG_MAX_BYTES
+    return last_write.date() != day or file.tell() + len(message.encode("utf-8")) > LOG_MAX_BYTES
 
 
 def _is_terminal(stream):

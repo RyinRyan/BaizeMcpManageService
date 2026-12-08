@@ -175,7 +175,7 @@ def _log_dir(value):
     if value is None:
         return DEFAULT_SERVER["log_dir"]
     # Braces would be expanded by loguru as time placeholders in the file path.
-    if not isinstance(value, str) or not value.strip() or "{" in value or "}" in value:
+    if not isinstance(value, str) or not value.strip() or any(char in value for char in "{}"):
         raise ValueError("server.log_dir must be a non-empty directory path without braces")
     directory = Path(value.strip())
     return str(directory if directory.is_absolute() else SERVICE_DIR / directory)
