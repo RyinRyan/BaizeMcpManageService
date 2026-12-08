@@ -37,6 +37,73 @@ class ManagementContractTests(unittest.TestCase):
             app.error_directory = Path(directory)
             asyncio.run(check())
 
+    def test_author_directory_reaches_management_routes_after_startup(self):
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import httpx
+        from fastapi import Request
+        from src.config.settings import load_settings
+
+        config = {"server": {"context_path": "/platform/catalog"},
+                  "nacos": {"server_addresses": "unused", "data_id": "test"}}
+        remote = ("database: {url: 'postgresql+psycopg://localhost/test'}\n"
+                  "mcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}\ntextwise: {url: 'https://directory.example'}")
+        snapshot = load_settings(config, lambda *args: remote)
+        with patch("src.config.settings.database_url", return_value=snapshot["database"]["url"]), patch("src.config.settings.pool_options", return_value={}):
+            from src.mcp_runtime.app import create_app, install_management
+        from src.mcp_management.services.author_display import display_response
+
+        roots = []
+
+        def management(app):
+            roots.append(app)
+            install_management(app)
+
+        def lookup(request):
+            return httpx.Response(200, json={"code": 200, "data": {"fullName": "张三"}})
+
+        def textwise(url, timeout):
+            return httpx.AsyncClient(base_url=url, transport=httpx.MockTransport(lookup))
+
+        with patch("src.mcp_runtime.app.settings", return_value=snapshot), \
+                patch("src.mcp_runtime.app.install_management", side_effect=management), \
+                patch("src.mcp_runtime.app.async_client", side_effect=textwise):
+            app = create_app()
+
+            @roots[0].get("/author-probe")
+            def author_probe(request: Request):
+                row = SimpleNamespace(author="a001")
+                display_response(request, None, [row])
+                return {"author": row.author}
+
+            async def check():
+                messages = asyncio.Queue()
+                messages.put_nowait({"type": "lifespan.startup"})
+                events = []
+
+                async def receive():
+                    return await messages.get()
+
+                async def send(message):
+                    events.append(message)
+
+                # Uvicorn starts the outermost app: the context-path host, not the FastAPI app that owns the routes.
+                startup = asyncio.create_task(app({"type": "lifespan"}, receive, send))
+                while not events:
+                    await asyncio.sleep(0.01)
+                self.assertEqual(events[0]["type"], "lifespan.startup.complete", events[0])
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test",
+                                             trust_env=False) as client:
+                    response = await client.get("/platform/catalog/author-probe")
+                messages.put_nowait({"type": "lifespan.shutdown"})
+                await startup
+                self.assertEqual([message["type"] for message in events],
+                                 ["lifespan.startup.complete", "lifespan.shutdown.complete"])
+                self.assertEqual(response.json(), {"author": "张三 001"})
+
+            asyncio.run(check())
+
     def test_route_inventory(self):
         def routes(file):
             source = ast.parse((BASE / 'src/mcp_management/routers' / file).read_text(encoding="utf-8"))

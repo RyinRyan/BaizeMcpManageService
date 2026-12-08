@@ -230,7 +230,9 @@ def create_app():
             url = settings().get("textwise", {}).get("url")
             if url:
                 client = await stack.enter_async_context(async_client(url, timeout=2))
-                app.state.author_directory = AuthorDirectory(client)
+                # The context-path host starts this lifespan with the outer Starlette app, while management
+                # routes read request.app.state from root; the directory must live on the app that serves them.
+                root.state.author_directory = AuthorDirectory(client)
                 logger.info("Textwise author lookup enabled for host {}", client.base_url.host)
             else:
                 logger.warning("Textwise author lookup disabled: textwise.url is empty")
