@@ -1,13 +1,15 @@
 """Process-wide logging based on loguru.
 
 ``setup_logging`` is the single place that configures logging. It installs the loguru sinks for the
-terminal and for the rotating run log file, and routes every record of the standard ``logging``
-module (uvicorn, FastMCP, SQLAlchemy, httpx, ...) into them, so the whole process writes one format
-with a UTC+8 timestamp.
+terminal, for the rotating run log file and for the operation log file, and routes every record of
+the standard ``logging`` module (uvicorn, FastMCP, SQLAlchemy, httpx, ...) into them, so the whole
+process writes one format with a UTC+8 timestamp.
 """
 import inspect
+import json
 import logging
 import os
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -29,6 +31,10 @@ LOG_FORMAT = ("<green>{time:YYYY-MM-DD HH:mm:ss.SSS Z}</green> | <level>{level: 
 LOG_FILE_NAME = "baize-mcp-manage.log"
 LOG_MAX_BYTES = 100 * 1024 * 1024
 LOG_RETENTION = "30 days"
+# Operation log file written next to the run log. Its lines carry the time and one "key=value" list
+# built by log_operation(); the other sinks print the same record as an ordinary INFO line.
+OPERATION_FILE_NAME = "operation.log"
+OPERATION_FORMAT = "{time:YYYY-MM-DD HH:mm:ss.SSS Z} | {message}"
 
 
 class InterceptHandler(logging.Handler):
@@ -80,13 +86,29 @@ def _is_terminal(stream):
         return False
 
 
+def log_operation(**fields):
+    """Write one operation record to the operation log and, as an ordinary INFO line, to every other sink.
+
+    Each keyword argument becomes ``name=value``; a value containing whitespace or quotes is wrapped
+    in JSON quotes so a line can be split on spaces.
+    """
+    rendered = " ".join(f"{name}={_field(value)}" for name, value in fields.items() if value is not None)
+    logger.bind(operation=True).info(rendered)
+
+
+def _field(value):
+    text = str(value)
+    return text if re.fullmatch(r"[^\s\"=]+", text) else json.dumps(text, ensure_ascii=False)
+
+
 def setup_logging(level="INFO", sink=None, log_dir=None, *, enqueue=True):
     """Format all logging through loguru sinks; ``level`` is the ``server.log_level`` value.
 
-    Records go to ``<log_dir>/LOG_FILE_NAME`` when ``log_dir`` is given. The terminal receives them
+    Records go to ``<log_dir>/LOG_FILE_NAME`` when ``log_dir`` is given, and the records written by
+    ``log_operation`` also go to ``<log_dir>/OPERATION_FILE_NAME``. The terminal receives everything
     through ``sink`` when it is given, otherwise through the current ``sys.stderr`` unless the run
     log file replaces it and stderr is redirected. Returns the loguru handler ids as
-    ``(terminal, file)``; a sink that was not installed is ``None``.
+    ``(terminal, run log, operation log)``; a sink that was not installed is ``None``.
     Calling it again replaces the previous configuration.
     """
     name = str(level).strip().upper()
@@ -94,17 +116,21 @@ def setup_logging(level="INFO", sink=None, log_dir=None, *, enqueue=True):
         raise ValueError(f"Invalid server.log_level {level!r}; expected one of {', '.join(LEVELS)}")
     logger.remove()
     options = {"format": LOG_FORMAT, "level": name, "enqueue": enqueue, "backtrace": True, "diagnose": False}
-    file_target = None if not log_dir else Path(log_dir) / LOG_FILE_NAME
     terminal_target = sink
+    file_target = None if not log_dir else Path(log_dir) / LOG_FILE_NAME
     if terminal_target is None and (file_target is None or _is_terminal(sys.stderr)):
         terminal_target = sys.stderr
     terminal_id = None if terminal_target is None else logger.add(terminal_target, **options)
-    file_id = None
+    file_id = operation_id = None
     if file_target is not None:
         # A directory that cannot be created or opened must stop the service: the run log file is
         # the output the log platform collects.
-        file_id = logger.add(file_target, rotation=_rotate_daily_or_full, retention=LOG_RETENTION,
-                             encoding="utf-8", **options)
+        file_options = {**options, "rotation": _rotate_daily_or_full, "retention": LOG_RETENTION,
+                        "encoding": "utf-8"}
+        file_id = logger.add(file_target, **file_options)
+        operation_id = logger.add(file_target.with_name(OPERATION_FILE_NAME),
+                                  **{**file_options, "format": OPERATION_FORMAT,
+                                     "filter": lambda record: record["extra"].get("operation") is True})
     logger.configure(patcher=_patch_record)
     root = logging.getLogger()
     for existing in [handler for handler in root.handlers if isinstance(handler, InterceptHandler)]:
@@ -112,4 +138,4 @@ def setup_logging(level="INFO", sink=None, log_dir=None, *, enqueue=True):
     root.addHandler(InterceptHandler())
     root.setLevel(logger.level(name).no)
     _take_over_library_loggers()
-    return terminal_id, file_id
+    return terminal_id, file_id, operation_id

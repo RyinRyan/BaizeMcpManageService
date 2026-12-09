@@ -22,7 +22,8 @@ from src.utils.request_diagnostics import MAX_BODY_BYTES, RequestDiagnostics
 
 from loguru import logger
 
-from src.utils.common_logger import LOG_FILE_NAME, InterceptHandler, _rotate_daily_or_full, setup_logging
+from src.utils.common_logger import (LOG_FILE_NAME, OPERATION_FILE_NAME, InterceptHandler, _rotate_daily_or_full,
+                                     log_operation, setup_logging)
 from src.utils.constants import TZ_UTC_8
 
 
@@ -218,11 +219,12 @@ class LoggingTests(unittest.TestCase):
     def test_default_sink_writes_to_current_stderr(self):
         stderr, sys.stderr = sys.stderr, io.StringIO()
         self.addCleanup(setattr, sys, "stderr", stderr)
-        terminal_id, file_id = setup_logging("INFO", enqueue=False)
+        terminal_id, file_id, operation_id = setup_logging("INFO", enqueue=False)
         logger.info("to stderr")
         self.assertIn(" - to stderr\n", sys.stderr.getvalue())
         self.assertIsNotNone(terminal_id)
         self.assertIsNone(file_id)
+        self.assertIsNone(operation_id)
 
     def test_default_sink_queues_writes(self):
         setup_logging("INFO", sink=self.lines.append)
@@ -235,7 +237,7 @@ class LoggingTests(unittest.TestCase):
     def test_run_log_file_receives_every_record_without_colors(self):
         directory = run_log_directory(self) / "nested" / "logs"  # created together with the file
         stderr = self.use_stderr(terminal=False)
-        terminal_id, file_id = setup_logging("INFO", log_dir=directory, enqueue=False)
+        terminal_id, file_id, operation_id = setup_logging("INFO", log_dir=directory, enqueue=False)
         self.assertIsNone(terminal_id)
         self.assertIsNotNone(file_id)
         logger.info("from loguru {}", 1)
@@ -253,12 +255,35 @@ class LoggingTests(unittest.TestCase):
         self.assertTrue(run_log.endswith("\n"))
         self.assertNotIn("\x1b", run_log)
         self.assertEqual(stderr.getvalue(), "")  # a redirected stderr is replaced by the run log
-        self.assertEqual([path.name for path in directory.iterdir()], [LOG_FILE_NAME])
+        self.assertEqual(sorted(path.name for path in directory.iterdir()),
+                         sorted([LOG_FILE_NAME, OPERATION_FILE_NAME]))
+        self.assertIsNotNone(operation_id)
+
+    def test_operation_log_receives_only_operation_records(self):
+        directory = run_log_directory(self)
+        self.use_stderr(terminal=False)
+        setup_logging("INFO", log_dir=directory, enqueue=False)
+        logger.info("ordinary record")
+        log_operation(operator="u001", action="import_tools_from_spec", status=201, error=None)
+        log_operation(operator="u002", error="Invalid sort")  # a value with whitespace is quoted
+        logger.complete()
+        operation_log = read(directory / OPERATION_FILE_NAME)
+        lines = operation_log.splitlines()
+        self.assertEqual(len(lines), 2, operation_log)
+        self.assertRegex(lines[0], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \+08:00 "
+                                   r"\| operator=u001 action=import_tools_from_spec status=201$")
+        self.assertRegex(lines[1], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \+08:00 "
+                                   r'\| operator=u002 error="Invalid sort"$')
+        self.assertNotIn("ordinary record", operation_log)
+        # The run log keeps the complete picture: the same records appear as ordinary INFO lines.
+        run_log = read(directory / LOG_FILE_NAME)
+        self.assertIn(" - ordinary record\n", run_log)
+        self.assertIn(" - operator=u001 action=import_tools_from_spec status=201\n", run_log)
 
     def test_interactive_terminal_keeps_receiving_records(self):
         directory = run_log_directory(self)
         stderr = self.use_stderr(terminal=True)
-        terminal_id, file_id = setup_logging("INFO", log_dir=directory, enqueue=False)
+        terminal_id, file_id, operation_id = setup_logging("INFO", log_dir=directory, enqueue=False)
         self.assertIsNotNone(terminal_id)
         self.assertIsNotNone(file_id)
         logger.info("both outputs")
@@ -295,7 +320,8 @@ class LoggingTests(unittest.TestCase):
         backdate(current, datetime.now(TZ_UTC_8) - timedelta(days=1))
         logger.info("written today")
         logger.complete()
-        rotated, = [path for path in directory.iterdir() if path != current]
+        rotated, = [path for path in directory.iterdir()
+                    if path.name not in (LOG_FILE_NAME, OPERATION_FILE_NAME)]
         self.assertRegex(rotated.name, r"^baize-mcp-manage\.\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}_\d{6}\.log$")
         self.assertEqual(read(rotated).rstrip().rsplit(" - ", 1)[-1], "written yesterday")
         self.assertEqual(read(current).rstrip().rsplit(" - ", 1)[-1], "written today")

@@ -59,6 +59,7 @@
 5. uvicorn、FastMCP 等自带的 handler 由 `setup_logging` 接管；`main.py` 中 `uvicorn.run(..., log_config=None)` 必须保留，`setup_logging` 必须在导入 `src.mcp_runtime.app` 之后调用。
 6. 日志消息用英文，与现有记录一致；面向用户的响应文案可沿用中文。
 7. 运行日志文件只由 `setup_logging` 的文件 sink 写入：目录取自 `server.log_dir`（相对路径以服务目录为基准），文件名、滚动与保留策略是 `common_logger.py` 的模块常量。业务代码不要另开文件 sink，也不要直接写日志文件。
+8. 操作日志 `operation.log` 只由 `OperationLog` 中间件通过 `log_operation` 写入：方法为 POST、PUT、PATCH、DELETE 且匹配到路由的请求会自动记录一条，业务代码不要手工写操作日志。
 
 ### 管理 API（`src/mcp_management`）
 

@@ -1,9 +1,11 @@
-"""Install the management routers, the global exception handlers and pagination on the host app."""
+"""Install the management routers, the operation log, the global exception handlers and pagination on the host app."""
 from fastapi import HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi_pagination import add_pagination
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
+
+from src.utils.operation_log import OperationLog
 
 from .routers import api_marketplace, baize_agent, mcp_marketplace
 from .schemas import base_response as responses
@@ -13,6 +15,7 @@ def install_management(app):
     app.include_router(api_marketplace.router, prefix="/api_mkt")
     app.include_router(baize_agent.router, prefix="/bz_router")
     app.include_router(mcp_marketplace.router, prefix="/mcp_mkt")
+    app.add_middleware(OperationLog)
     for kind, handler in [
         (HTTPException, responses.http_exception_handler),
         (RequestValidationError, responses.request_validation_error_handler),
