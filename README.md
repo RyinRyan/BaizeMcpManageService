@@ -82,7 +82,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 进程内所有日志统一由 loguru 写入运行日志文件，包括 uvicorn 的启动与访问日志，以及 FastMCP、SQLAlchemy、httpx 等经标准 logging 模块写出的记录；FastMCP 与 uvicorn 自带的 handler 会被移除，避免出现不带时间戳的格式。运行日志文件是 `server.log_dir`（默认 `./applog/logs`）下的 `baize-mcp-manage.log`，对接日志观测平台时把 `server.log_dir` 改为平台要求的目录（如 `/applog/logs`）。日志目录不存在时自动创建，目录不可写时服务启动失败。记录跨天（北京时间）或单文件超过 100 MB 时滚动，旧文件改名为 `baize-mcp-manage.<创建时间>.log`，仍匹配平台的 `*.log`；每次滚动时删除 30 天前的旧文件。
 
-管理接口中会修改数据的请求（POST、PUT、PATCH、DELETE）还会在日志目录下的 `operation.log` 中各记一行：`时间 | operator=<x-user-id> action=<处理函数名> method=<方法> path=<完整请求路径> status=<状态码> duration_ms=<耗时毫秒>`，失败时追加 `error=<错误信息>`；请求缺少 `x-user-id` 请求头时 operator 记为 `-`。查询请求与 MCP 调用不记录。设计见 [操作日志](docs/design/operation-log.md)。
+管理 API 增删改查完成后写一条 ADS 审计到 `server.log_dir/operation.log`，含失败请求。Docker 部署目录配置为 `/applog/{subapp}/logs`。详见 [ADS 操作日志](docs/design/ads-audit.md)。
 
 只有在交互式终端中启动（stderr 是终端）时才同时输出到 stderr；stderr 被重定向时（例如经 `./app.sh` 启动）只写日志文件，`../applog/terminal.log` 只保留日志接管之前的进程原始输出，例如 config.yaml 缺失或 Nacos 不可达时的启动报错。每行形如 `2026-12-01 10:49:30.609 +08:00 | INFO     | src.mcp_management.services.tool_service:import_tools_from_spec:43 - Spec demo parse success.`，依次为时间、级别、来源 logger:函数:行号、消息，异常堆栈紧跟在消息之后且不输出变量值。时间戳固定为 UTC+8（Asia/Shanghai），不随主机时区变化。日志文件为 UTF-8 纯文本，终端下自动着色；写入经由后台队列，不阻塞事件循环。配置入口为 src/utils/common_logger.py 的 setup_logging，业务代码通过 from src.utils.common_logger import logger 取得 logger，占位符使用 {}（不支持 %s），logger.exception 自动附带堆栈。设计见 [运行日志落文件](docs/design/log-file-storage.md) 与 [日志切换到 loguru](docs/design/logging-loguru.md)。
 
@@ -112,7 +112,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 - main.py、app.sh、src/config/settings.py、src/mcp_runtime/app.py：进程入口、config.yaml 引导配置与 Nacos 配置加载、两套 MCP 应用、REST 挂载及生命周期。
 - pack.py：把 git 跟踪的文件归档为 dist/<仓库名>-<时间戳>.zip，仅用标准库与 git。
 - src/utils/common_logger.py：loguru 统一日志出口，拦截标准 logging，为每行加 UTC+8 时间戳，并写入 `server.log_dir` 下按天滚动的运行日志文件与操作日志文件。
-- src/utils/operation_log.py：操作日志中间件，管理接口的写请求处理完后写一条记录到 `operation.log`。
+- src/utils/operation_log.py：操作日志中间件，管理接口的请求处理完后写一条记录到 `operation.log`。
 - AGENTS.md、docs/design、docs/verify：开发规范、验证规范，以及需求设计文档与验证文档的归档；改动前先读 AGENTS.md。
 - src/mcp_management：管理 API、请求/响应模型、事务内写入。
 - src/database：与原表对应的 SQLAlchemy 模型及 mapper。

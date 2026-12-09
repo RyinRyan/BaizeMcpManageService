@@ -260,6 +260,7 @@ class LoggingTests(unittest.TestCase):
         self.assertIsNotNone(operation_id)
 
     def test_operation_log_receives_only_operation_records(self):
+        self.assertEqual(OPERATION_FILE_NAME, "operation.log")
         directory = run_log_directory(self)
         self.use_stderr(terminal=False)
         setup_logging("INFO", log_dir=directory, enqueue=False)
@@ -270,15 +271,16 @@ class LoggingTests(unittest.TestCase):
         operation_log = read(directory / OPERATION_FILE_NAME)
         lines = operation_log.splitlines()
         self.assertEqual(len(lines), 2, operation_log)
-        self.assertRegex(lines[0], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \+08:00 "
-                                   r"\| operator=u001 action=import_tools_from_spec status=201$")
-        self.assertRegex(lines[1], r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \+08:00 "
-                                   r'\| operator=u002 error="Invalid sort"$')
+        self.assertRegex(lines[0], r"^.+,\d{3} \[.+\] WARN \{")
+        self.assertIn('"operator":"u001"', lines[0])
+        self.assertIn('"error":"Invalid sort"', lines[1])
         self.assertNotIn("ordinary record", operation_log)
-        # The run log keeps the complete picture: the same records appear as ordinary INFO lines.
-        run_log = read(directory / LOG_FILE_NAME)
-        self.assertIn(" - ordinary record\n", run_log)
-        self.assertIn(" - operator=u001 action=import_tools_from_spec status=201\n", run_log)
+
+    def test_audit_survives_error_threshold(self):
+        directory = run_log_directory(self)
+        setup_logging("ERROR", log_dir=directory, enqueue=False)
+        log_operation(operator="a\nb")
+        self.assertEqual(len(read(directory / OPERATION_FILE_NAME).splitlines()), 1)
 
     def test_interactive_terminal_keeps_receiving_records(self):
         directory = run_log_directory(self)

@@ -6,6 +6,7 @@
 
 | 文档 | 主题 | 状态 | 基线提交 | 关联验证记录 |
 |---|---|---|---|---|
+| [ads-audit.md](ads-audit.md) | ADS 管理接口审计 | 已实现 | 7e408e3 | [验证](../verify/ads-audit.md) |
 | [operation-log.md](operation-log.md) | 操作日志 operation.log：管理接口写请求的操作人、操作与结果 | 已实现 | cf571bd | [验证记录](../verify/operation-log.md) |
 | [log-file-storage.md](log-file-storage.md) | 运行日志落文件：日志目录可配置、按天或大小滚动、仅交互终端输出 stderr | 已实现 | 99a084e | [验证记录](../verify/log-file-storage.md) |
 | [context-path.md](context-path.md) | 服务上下文根与网关路由 | 已实现 | 06d48ef | [验证记录](../verify/context-path.md) |

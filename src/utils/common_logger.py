@@ -9,7 +9,6 @@ import inspect
 import json
 import logging
 import os
-import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -31,10 +30,9 @@ LOG_FORMAT = ("<green>{time:YYYY-MM-DD HH:mm:ss.SSS Z}</green> | <level>{level: 
 LOG_FILE_NAME = "baize-mcp-manage.log"
 LOG_MAX_BYTES = 100 * 1024 * 1024
 LOG_RETENTION = "30 days"
-# Operation log file written next to the run log. Its lines carry the time and one "key=value" list
-# built by log_operation(); the other sinks print the same record as an ordinary INFO line.
 OPERATION_FILE_NAME = "operation.log"
-OPERATION_FORMAT = "{time:YYYY-MM-DD HH:mm:ss.SSS Z} | {message}"
+OPERATION_FORMAT = "{time:YYYY-MM-DD HH:mm:ss,SSS} [{thread.name}] WARN {message}"
+
 
 
 class InterceptHandler(logging.Handler):
@@ -87,18 +85,8 @@ def _is_terminal(stream):
 
 
 def log_operation(**fields):
-    """Write one operation record to the operation log and, as an ordinary INFO line, to every other sink.
-
-    Each keyword argument becomes ``name=value``; a value containing whitespace or quotes is wrapped
-    in JSON quotes so a line can be split on spaces.
-    """
-    rendered = " ".join(f"{name}={_field(value)}" for name, value in fields.items() if value is not None)
-    logger.bind(operation=True).info(rendered)
-
-
-def _field(value):
-    text = str(value)
-    return text if re.fullmatch(r"[^\s\"=]+", text) else json.dumps(text, ensure_ascii=False)
+    """Emit a single JSON line, escaping control characters in client input."""
+    logger.bind(operation=True).warning(json.dumps(fields, ensure_ascii=False, separators=(",", ":")))
 
 
 def setup_logging(level="INFO", sink=None, log_dir=None, *, enqueue=True):
@@ -129,7 +117,7 @@ def setup_logging(level="INFO", sink=None, log_dir=None, *, enqueue=True):
                         "encoding": "utf-8"}
         file_id = logger.add(file_target, **file_options)
         operation_id = logger.add(file_target.with_name(OPERATION_FILE_NAME),
-                                  **{**file_options, "format": OPERATION_FORMAT,
+                                  **{**file_options, "level": 0, "format": OPERATION_FORMAT,
                                      "filter": lambda record: record["extra"].get("operation") is True})
     logger.configure(patcher=_patch_record)
     root = logging.getLogger()

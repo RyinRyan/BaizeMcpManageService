@@ -1,4 +1,4 @@
-"""Operation log: every management request that changes state leaves one record with operator, action and result."""
+"""Operation log: every management request including queries leaves one record with operator, action and result."""
 import unittest
 from unittest.mock import patch
 
@@ -57,42 +57,37 @@ class OperationLogTests(unittest.IsolatedAsyncioTestCase):
 
     def record(self):
         self.log.assert_called_once()
-        return self.log.call_args.kwargs
+        record = self.log.call_args.kwargs
+        self.assertEqual(record["operator_ip"], "127.0.0.1")
+        self.assertEqual(len(record["log_ID"]), 32)
+        self.assertLessEqual(record["operation_time"], record["operation_end_time"])
+        self.assertLessEqual(record["operation_end_time"], record["log_print_time"])
+        return record
 
-    async def test_write_request_is_logged_with_operator_action_and_result(self):
-        response = await self.client.post("/api_mkt/tool", headers={"x-user-id": "u001"})
-        self.assertEqual(response.status_code, 201)
-        record = self.record()
-        self.assertEqual((record["operator"], record["action"], record["method"], record["path"],
-                          record["status"], record["error"]),
-                         ("u001", "import_tools_from_spec", "POST", "/api_mkt/tool", 201, None))
-        self.assertIsInstance(record["duration_ms"], float)
+    async def test_import(self):
+        await self.client.post("/api_mkt/tool", headers={"x-user-id": "u001"})
+        event = self.record()
+        self.assertEqual((event["operator"], event["operation_type"], event["operation_commands"],
+                          event["operation_result"]), ("u001", "导入", "增", "成功"))
 
-    async def test_failed_request_keeps_the_operator_default_and_the_error_message(self):
-        response = await self.client.delete("/api_mkt/tool/7f3c")
-        self.assertEqual(response.status_code, 404)
-        record = self.record()
-        self.assertEqual((record["operator"], record["action"], record["path"], record["status"],
-                          record["error"]),
-                         ("-", "delete_tool", "/api_mkt/tool/7f3c", 404, "MCP工具不存在"))
+    async def test_failures(self):
+        for method, path, status in [("DELETE", "/api_mkt/tool/7f3c", 404), ("POST", "/api_mkt/tool", 422),
+                                     ("PUT", "/api_mkt/servers/1", 500)]:
+            self.log.reset_mock()
+            response = await self.client.request(method, path)
+            self.assertEqual(response.status_code, status)
+            event = self.record()
+            self.assertEqual(event["operation_result"], "失败")
+            self.assertIn(f"{path} HTTP {status}", event["operation_context"])
+            self.assertNotIn("simulated failure", str(event))
 
-    async def test_validation_failure_is_logged(self):
-        response = await self.client.post("/api_mkt/tool")  # x-user-id is required
-        self.assertEqual(response.status_code, 422)
-        record = self.record()
-        self.assertEqual((record["operator"], record["action"], record["status"]), ("-", "import_tools_from_spec", 422))
-
-    async def test_unhandled_exception_is_logged_as_500(self):
-        response = await self.client.put("/api_mkt/servers/1", headers={"x-user-id": "u001"})
-        self.assertEqual(response.status_code, 500)
-        record = self.record()
-        self.assertEqual((record["action"], record["status"], record["error"]), ("update_server", 500, "RuntimeError"))
-
-    async def test_read_requests_and_unknown_routes_are_not_logged(self):
-        response = await self.client.get("/api_mkt/tool", headers={"x-user-id": "u001"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual((await self.client.post("/api_mkt/unknown")).status_code, 404)
-        self.log.assert_not_called()
+    async def test_query_and_unknown_route(self):
+        await self.client.get("/api_mkt/tool?filter=secret", headers={"x-user-id": "u001"})
+        await self.client.post("/api_mkt/unknown")
+        event = self.record()
+        self.assertEqual(event["operation_type"], "查询")
+        self.assertEqual(event["object_id"], "GET /api_mkt/tool")
+        self.assertNotIn("secret", str(event))
 
     async def test_path_keeps_the_service_context_path(self):
         host = Starlette(routes=[Mount("/baize-mcp-manage", app=build_app())])
@@ -100,11 +95,18 @@ class OperationLogTests(unittest.IsolatedAsyncioTestCase):
         async with httpx.AsyncClient(transport=transport, base_url="http://test", trust_env=False) as client:
             response = await client.post("/baize-mcp-manage/api_mkt/tool", headers={"x-user-id": "u001"})
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(self.record()["path"], "/baize-mcp-manage/api_mkt/tool")
+        self.assertIn("/baize-mcp-manage/api_mkt/tool", self.record()["operation_context"])
 
-    def test_install_management_adds_the_middleware(self):
+    async def test_install_management_adds_the_middleware(self):
         app = FastAPI()
         with patch("src.config.settings.settings", return_value=SETTINGS):
             from src.mcp_management.host import install_management
             install_management(app)
         self.assertIn(OperationLog, [middleware.cls for middleware in app.user_middleware])
+        async def check_router():
+            transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test", trust_env=False) as client:
+                await client.post("/api_mkt/tool")
+            self.assertEqual(self.record()["object_id"], "POST /api_mkt/tool")
+
+        await check_router()
