@@ -57,9 +57,15 @@
 3. 捕获异常的分支用 `logger.exception(...)` 自动附带堆栈；日志内容不得包含凭据或 Authorization 头。
 4. 时间固定 UTC+8，格式由 `LOG_FORMAT` 统一。不要在格式里加 `{exception}`（loguru 自动追加，重复会打印两遍）；`diagnose=False` 是有意为之，避免堆栈打印变量值泄露密钥，不要改回。
 5. uvicorn、FastMCP 等自带的 handler 由 `setup_logging` 接管；`main.py` 中 `uvicorn.run(..., log_config=None)` 必须保留，`setup_logging` 必须在导入 `src.mcp_runtime.app` 之后调用。
-6. 日志消息用英文，与现有记录一致；面向用户的响应文案可沿用中文。
+6. 运行日志消息用英文，与现有记录一致；面向用户的响应文案可沿用中文。
 7. 运行日志文件只由 `setup_logging` 的文件 sink 写入：目录取自 `server.log_dir`（相对路径以服务目录为基准），文件名、滚动与保留策略是 `common_logger.py` 的模块常量。业务代码不要另开文件 sink，也不要直接写日志文件。
-8. 操作日志 `operation.log` 只由 `OperationLog` 中间件通过 `log_operation` 写入：方法为 POST、PUT、PATCH、DELETE 且匹配到路由的请求会自动记录一条，业务代码不要手工写操作日志。
+
+### ADS 操作日志
+
+1. **范围与时机**。匹配到 `/api_mkt/`、`/bz_router/`、`/mcp_mkt/` 管理路由的 GET、POST、PUT、PATCH、DELETE 请求，在请求结束时各记一条。覆盖列表、详情、写入、参数校验失败和业务异常。健康检查、未知路由及 MCP 协议调用不在管理审计范围内。
+2. **Service 补充业务信息**。新增或修改管理操作时，调用 `set_operation_context(object_type, object_id, operation_type, operation_context)`。进入 Service 时先填操作类型和已知对象 ID，取得实际对象后再补充名称及 ID。例如创建服务后传入 `"MCP服务", mcp_server.id, "创建", f"创建MCP服务：{mcp_server.name}"`。同一请求多次补充只更新上下文。列表查询使用集合标识，批量导入记录总数及前 20 个工具的 ID 和名称。
+3. **中间件判定结果**。`OperationLog` 汇总操作人、来源 IP、起止时间、HTTP 状态及耗时。以请求最终结果为准，事务提交失败记为失败。若校验在进入 Service 前失败，使用 HTTP 方法和路由模板标识应用 API。业务层无需自行调用 `log_operation` 或创建文件 sink。
+4. **文件与字段**。`log_operation` 将审计记录写入 `server.log_dir/operation.log`，每条格式为 `时间 [线程名] WARN JSON`。保留 ADS 必填字段 `log_ID`、`operator_ip`、`operator`、`operation_time`、`object_type`、`object_id`、`operation_type`、`operation_commands`、`operation_result`、`log_print_time`，并记录结束时间及业务详情。失败原因使用固定分类。请求正文、查询参数值、原始异常、凭据和认证头禁止写入审计日志。
 
 ### 管理 API（`src/mcp_management`）
 
@@ -120,7 +126,7 @@
 ### 每次改动必做
 
 1. 语法：`python -m compileall -q main.py pack.py src tests` 无输出。
-2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`，打包对应 `tests/test_pack.py`，import 位置与模块 docstring 对应 `tests/test_code_style.py`。
+2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py` 和 `tests/test_operation_log.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`，打包对应 `tests/test_pack.py`，import 位置与模块 docstring 对应 `tests/test_code_style.py`。
 3. 冒烟：能连到数据库与 Nacos 时执行 `python main.py`，访问 `{server.context_path}/docs` 返回 200，`server.log_dir` 下的运行日志文件中 uvicorn 与业务日志都是 `时间 +08:00 | 级别 | 来源:函数:行号 - 消息` 格式。
 4. 文档：README 的配置表、入口与行为表与实际一致；非平凡改动在 `docs/` 归档设计与验证记录（见下文）。
 
@@ -131,7 +137,7 @@
 | 管理 API 路由、模型、错误码 | `tests/test_management_contract.py` 通过；对照 [docs/design/contract-comparison.md](docs/design/contract-comparison.md) 逐项核对；运行 `tests/integration/market_acceptance.py` |
 | 数据库模型、mapper | `tests/test_database_roundtrip.py` 实际执行（一次性 PostgreSQL + `testing.database_roundtrip: true`，用完关闭） |
 | MCP 运行时、OpenAPI 编译、Dify 流 | `tests/test_core.py`、`tests/test_publication.py`；具备 fastmcp 4.2.6 与 httpx2 的环境必须让 `tests/test_fastmcp_live.py` 执行而非跳过 |
-| 日志 | `tests/test_logging.py`；启动后检查运行日志文件的格式与无敏感信息 |
+| 日志 | 运行 `tests/test_logging.py` 和 `tests/test_operation_log.py`。涉及审计时验证业务对象、成功与失败各记一条、并发请求隔离、事务提交失败，以及 `operation.log` 的单行格式与敏感信息排除 |
 | requirements | 新增依赖能从企业包源安装；在部署主机上 `python -c "import <包>"` 成功，`pip check` 无冲突 |
 | config.yaml 结构 | `tests/test_config.py`；README 配置表 |
 
