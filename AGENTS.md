@@ -58,14 +58,14 @@
 4. 时间固定 UTC+8，格式由 `LOG_FORMAT` 统一。不要在格式里加 `{exception}`（loguru 自动追加，重复会打印两遍）；`diagnose=False` 是有意为之，避免堆栈打印变量值泄露密钥，不要改回。
 5. uvicorn、FastMCP 等自带的 handler 由 `setup_logging` 接管；`main.py` 中 `uvicorn.run(..., log_config=None)` 必须保留，`setup_logging` 必须在导入 `src.mcp_runtime.app` 之后调用。
 6. 运行日志消息用英文，与现有记录一致；面向用户的响应文案可沿用中文。
-7. 运行日志文件只由 `setup_logging` 的文件 sink 写入：目录取自 `server.log_dir`（相对路径以服务目录为基准），文件名、滚动与保留策略是 `common_logger.py` 的模块常量。业务代码不要另开文件 sink，也不要直接写日志文件。
+7. 运行日志文件只由 `setup_logging` 的文件 sink 写入：运行日志的目录取自 `server.log_dir`，操作日志的目录取自 `server.operation_log_dir`（未配置时与前者相同，相对路径以服务目录为基准），文件名、滚动与保留策略是 `common_logger.py` 的模块常量。业务代码不要另开文件 sink，也不要直接写日志文件。
 
 ### ADS 操作日志
 
 1. **范围与时机**。匹配到 `/api_mkt/`、`/bz_router/`、`/mcp_mkt/` 管理路由的 GET、POST、PUT、PATCH、DELETE 请求，在请求结束时各记一条。覆盖列表、详情、写入、参数校验失败和业务异常。健康检查、未知路由及 MCP 协议调用不在管理审计范围内。
 2. **Service 补充业务信息**。新增或修改管理操作时，调用 `set_operation_context(object_type, object_id, operation_type, operation_context)`。进入 Service 时先填操作类型和已知对象 ID，取得实际对象后再补充名称及 ID。例如创建服务后传入 `"MCP服务", mcp_server.id, "创建", f"创建MCP服务：{mcp_server.name}"`。同一请求多次补充只更新上下文。列表查询使用集合标识，批量导入记录总数及前 20 个工具的 ID 和名称。
 3. **中间件判定结果**。`OperationLog` 汇总操作人、来源 IP、起止时间、HTTP 状态及耗时。以请求最终结果为准，事务提交失败记为失败。若校验在进入 Service 前失败，使用 HTTP 方法和路由模板标识应用 API。业务层无需自行调用 `log_operation` 或创建文件 sink。
-4. **文件与字段**。`log_operation` 将审计记录写入 `server.log_dir/operation.log`，每条格式为 `时间 [线程名] WARN JSON`。保留 ADS 必填字段 `log_ID`、`operator_ip`、`operator`、`operation_time`、`object_type`、`object_id`、`operation_type`、`operation_commands`、`operation_result`、`log_print_time`，并记录结束时间及业务详情。失败原因使用固定分类。请求正文、查询参数值、原始异常、凭据和认证头禁止写入审计日志。
+4. **文件与字段**。`log_operation` 将审计记录写入 `server.operation_log_dir/operation.log`（未配置时为 `server.log_dir`），每条格式为 `时间 [线程名] WARN JSON`。保留 ADS 必填字段 `log_ID`、`operator_ip`、`operator`、`operation_time`、`object_type`、`object_id`、`operation_type`、`operation_commands`、`operation_result`、`log_print_time`，并记录结束时间及业务详情。失败原因使用固定分类。请求正文、查询参数值、原始异常、凭据和认证头禁止写入审计日志。
 
 ### 管理 API（`src/mcp_management`）
 

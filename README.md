@@ -30,6 +30,7 @@ config.yaml 只保留监听地址、日志级别、日志目录和 Nacos 引导�
 | server.host、server.port | 服务监听地址和端口，默认 127.0.0.1:8000；需要供其他机器访问时 host 改为 0.0.0.0。 |
 | server.log_level | 日志级别，默认 INFO；可选 TRACE、DEBUG、INFO、SUCCESS、WARNING、ERROR、CRITICAL，大小写均可，同时作用于 loguru 与标准 logging。 |
 | server.log_dir | 运行日志文件目录，默认 `./applog/logs`，日志文件名固定为 `baize-mcp-manage.log`。相对路径以服务目录（main.py 所在目录）为基准，与启动时所在的目录无关；对接日志观测平台时填写平台要求的目录，如 `/applog/logs`。不能为空，不能含花括号。 |
+| server.operation_log_dir | 操作日志文件 `operation.log` 的目录，可选；不配置时与 `server.log_dir` 相同。相对路径的基准与 `server.log_dir` 一致，目录不存在时自动创建。不能为空，不能含花括号。 |
 | testing.database_roundtrip | 默认 false；为 true 时 `tests/test_database_roundtrip.py` 会在 Nacos 指向的数据库中建表并写入测试数据，只对一次性测试库开启。 |
 | nacos.server_addresses | Nacos 地址，如 nacos.example.invalid:8848。服务启动时必须能访问，否则无法启动。 |
 | nacos.namespace | Nacos 命名空间 ID。 |
@@ -82,7 +83,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 进程内所有日志统一由 loguru 写入运行日志文件，包括 uvicorn 的启动与访问日志，以及 FastMCP、SQLAlchemy、httpx 等经标准 logging 模块写出的记录；FastMCP 与 uvicorn 自带的 handler 会被移除，避免出现不带时间戳的格式。运行日志文件是 `server.log_dir`（默认 `./applog/logs`）下的 `baize-mcp-manage.log`，对接日志观测平台时把 `server.log_dir` 改为平台要求的目录（如 `/applog/logs`）。日志目录不存在时自动创建，目录不可写时服务启动失败。记录跨天（北京时间）或单文件超过 100 MB 时滚动，旧文件改名为 `baize-mcp-manage.<创建时间>.log`，仍匹配平台的 `*.log`；每次滚动时删除 30 天前的旧文件。
 
-管理 API 增删改查完成后写一条 ADS 审计到 `server.log_dir/operation.log`，含失败请求。Docker 部署目录配置为 `/applog/{subapp}/logs`。详见 [ADS 操作日志](docs/design/ads-audit.md)。
+管理 API 增删改查完成后写一条 ADS 审计到 `server.operation_log_dir` 下的 `operation.log`（未配置该目录时为 `server.log_dir`），含失败请求。Docker 部署目录配置为 `/applog/{subapp}/logs`。详见 [ADS 操作日志](docs/design/ads-audit.md)。
 
 只有在交互式终端中启动（stderr 是终端）时才同时输出到 stderr；stderr 被重定向时（例如经 `./app.sh` 启动）只写日志文件，`../applog/terminal.log` 只保留日志接管之前的进程原始输出，例如 config.yaml 缺失或 Nacos 不可达时的启动报错。每行形如 `2026-12-01 10:49:30.609 +08:00 | INFO     | src.mcp_management.services.tool_service:import_tools_from_spec:43 - Spec demo parse success.`，依次为时间、级别、来源 logger:函数:行号、消息，异常堆栈紧跟在消息之后且不输出变量值。时间戳固定为 UTC+8（Asia/Shanghai），不随主机时区变化。日志文件为 UTF-8 纯文本，终端下自动着色；写入经由后台队列，不阻塞事件循环。配置入口为 src/utils/common_logger.py 的 setup_logging，业务代码通过 from src.utils.common_logger import logger 取得 logger，占位符使用 {}（不支持 %s），logger.exception 自动附带堆栈。设计见 [运行日志落文件](docs/design/log-file-storage.md) 与 [日志切换到 loguru](docs/design/logging-loguru.md)。
 
@@ -111,7 +112,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 - main.py、app.sh、src/config/settings.py、src/mcp_runtime/app.py：进程入口、config.yaml 引导配置与 Nacos 配置加载、两套 MCP 应用、REST 挂载及生命周期。
 - pack.py：把 git 跟踪的文件归档为 dist/<仓库名>-<时间戳>.zip，仅用标准库与 git。
-- src/utils/common_logger.py：loguru 统一日志出口，拦截标准 logging，为每行加 UTC+8 时间戳，并写入 `server.log_dir` 下按天滚动的运行日志文件与操作日志文件。
+- src/utils/common_logger.py：loguru 统一日志出口，拦截标准 logging，为每行加 UTC+8 时间戳，并写入 `server.log_dir` 下按天滚动的运行日志文件和 `server.operation_log_dir` 下的操作日志文件。
 - src/utils/operation_log.py：操作日志中间件，管理接口的请求处理完后写一条记录到 `operation.log`。
 - AGENTS.md、docs/design、docs/verify：开发规范、验证规范，以及需求设计文档与验证文档的归档；改动前先读 AGENTS.md。
 - src/mcp_management：管理 API、请求/响应模型、事务内写入。

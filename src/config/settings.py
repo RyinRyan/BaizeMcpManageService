@@ -16,8 +16,9 @@ from src.utils.constants import TZ_SHANGHAI
 CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
 SERVICE_DIR = CONFIG_PATH.parent
 
+DEFAULT_LOG_DIR = str(SERVICE_DIR / "applog" / "logs")
 DEFAULT_SERVER = {"host": "127.0.0.1", "port": 8000, "log_level": "INFO", "context_path": "/baize-mcp-manage",
-                  "log_dir": str(SERVICE_DIR / "applog" / "logs")}
+                  "log_dir": DEFAULT_LOG_DIR, "operation_log_dir": DEFAULT_LOG_DIR}
 DATABASE_FIELDS = ("host", "port", "user", "password", "database")
 BAIZE_FIELDS = ("url", "subscribed", "apiKey")
 POOL_FIELDS = ("pool_size", "max_overflow", "pool_timeout")
@@ -166,17 +167,20 @@ def _server(section):
     if (not isinstance(path, str) or not re.fullmatch(r"/?[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?", path)
             or any(segment in {".", ".."} for segment in path.split("/"))):
         raise ValueError("server.context_path must contain non-empty URL path segments without dot segments")
+    log_dir = _log_dir(section.get("log_dir"), "server.log_dir")
+    # The operation log shares the run log directory unless its own directory is configured.
+    operation_log_dir = _log_dir(section.get("operation_log_dir"), "server.operation_log_dir", log_dir)
     return {"host": host.strip(), "port": port, "log_level": log_level.strip(),
-            "context_path": "/" + path.strip("/"), "log_dir": _log_dir(section.get("log_dir"))}
+            "context_path": "/" + path.strip("/"), "log_dir": log_dir, "operation_log_dir": operation_log_dir}
 
 
-def _log_dir(value):
-    """Resolve the log directory: an absolute path is kept, a relative one sits under the service directory."""
+def _log_dir(value, label, default=DEFAULT_LOG_DIR):
+    """Resolve a log directory: an absolute path is kept, a relative one sits under the service directory."""
     if value is None:
-        return DEFAULT_SERVER["log_dir"]
+        return default
     # Braces would be expanded by loguru as time placeholders in the file path.
     if not isinstance(value, str) or not value.strip() or any(char in value for char in "{}"):
-        raise ValueError("server.log_dir must be a non-empty directory path without braces")
+        raise ValueError(f"{label} must be a non-empty directory path without braces")
     directory = Path(value.strip())
     return str(directory if directory.is_absolute() else SERVICE_DIR / directory)
 

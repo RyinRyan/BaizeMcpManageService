@@ -38,7 +38,7 @@
 
 ### 4.1 总体
 
-1. `common_logger.py` 新增文件 sink `<server.log_dir>/operation.log`，只接收带 `operation` 标记的 loguru 记录，行格式为 `时间 | 字段`；新增 `log_operation(**fields)`，把字段渲染成 `key=value` 后以 INFO 级别写出。
+1. `common_logger.py` 新增文件 sink，写入 `<server.operation_log_dir>/operation.log`（未配置 `server.operation_log_dir` 时为 `<server.log_dir>`），只接收带 `operation` 标记的 loguru 记录，行格式为 `时间 | 字段`；新增 `log_operation(**fields)`，把字段渲染成 `key=value` 后以 INFO 级别写出。
 2. 新增纯 ASGI 中间件 `OperationLog`，由 `install_management` 加到宿主应用上。请求处理结束后，它从 ASGI scope 中取出匹配到的路由，把写请求整理成一条记录交给 `log_operation`。
 
 ### 4.2 关键决策
@@ -91,3 +91,4 @@
 | 日期 | 内容 | 提交 |
 |---|---|---|
 | 2026-12-09 | 实现并回溯成文 | 基线 cf571bd，随本次改动提交 |
+| 2026-12-09 | 操作日志的目录改为由 `server.operation_log_dir` 单独配置，未配置时仍与运行日志目录 `server.log_dir` 相同；`setup_logging` 相应增加 `operation_log_dir` 参数 | 基线 fb714f5，随本次改动提交 |

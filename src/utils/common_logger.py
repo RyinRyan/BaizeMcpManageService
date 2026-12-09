@@ -89,15 +89,15 @@ def log_operation(**fields):
     logger.bind(operation=True).warning(json.dumps(fields, ensure_ascii=False, separators=(",", ":")))
 
 
-def setup_logging(level="INFO", sink=None, log_dir=None, *, enqueue=True):
+def setup_logging(level="INFO", sink=None, log_dir=None, operation_log_dir=None, *, enqueue=True):
     """Format all logging through loguru sinks; ``level`` is the ``server.log_level`` value.
 
     Records go to ``<log_dir>/LOG_FILE_NAME`` when ``log_dir`` is given, and the records written by
-    ``log_operation`` also go to ``<log_dir>/OPERATION_FILE_NAME``. The terminal receives everything
-    through ``sink`` when it is given, otherwise through the current ``sys.stderr`` unless the run
-    log file replaces it and stderr is redirected. Returns the loguru handler ids as
-    ``(terminal, run log, operation log)``; a sink that was not installed is ``None``.
-    Calling it again replaces the previous configuration.
+    ``log_operation`` go to ``<operation_log_dir>/OPERATION_FILE_NAME``; without ``operation_log_dir``
+    the operation log shares the run log directory. The terminal receives everything through ``sink``
+    when it is given, otherwise through the current ``sys.stderr`` unless the run log file replaces it
+    and stderr is redirected. Returns the loguru handler ids as ``(terminal, run log, operation log)``;
+    a sink that was not installed is ``None``. Calling it again replaces the previous configuration.
     """
     name = str(level).strip().upper()
     if name not in LEVELS:
@@ -110,13 +110,14 @@ def setup_logging(level="INFO", sink=None, log_dir=None, *, enqueue=True):
         terminal_target = sys.stderr
     terminal_id = None if terminal_target is None else logger.add(terminal_target, **options)
     file_id = operation_id = None
+    # A directory that cannot be created or opened must stop the service: the log files are the output
+    # the log platform collects.
+    file_options = {**options, "rotation": _rotate_daily_or_full, "retention": LOG_RETENTION, "encoding": "utf-8"}
     if file_target is not None:
-        # A directory that cannot be created or opened must stop the service: the run log file is
-        # the output the log platform collects.
-        file_options = {**options, "rotation": _rotate_daily_or_full, "retention": LOG_RETENTION,
-                        "encoding": "utf-8"}
         file_id = logger.add(file_target, **file_options)
-        operation_id = logger.add(file_target.with_name(OPERATION_FILE_NAME),
+    if operation_log_dir or log_dir:
+        operation_target = Path(operation_log_dir or log_dir) / OPERATION_FILE_NAME
+        operation_id = logger.add(operation_target,
                                   **{**file_options, "level": 0, "format": OPERATION_FORMAT,
                                      "filter": lambda record: record["extra"].get("operation") is True})
     logger.configure(patcher=_patch_record)

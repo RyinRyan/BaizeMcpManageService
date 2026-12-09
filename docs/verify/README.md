@@ -6,6 +6,7 @@
 
 | 记录 | 主题 | 结论 | 日期 | 关联设计 |
 |---|---|---|---|---|
+| [operation-log-dir.md](operation-log-dir.md) | 操作日志目录单独配置 | 有条件通过：110 项中 108 项通过、1 项跳过、1 项为基线已有失败；真实服务冒烟与平台采集待补验 | 2026-12-09 | [设计](../design/operation-log.md) 的变更记录 |
 | [ads-audit.md](ads-audit.md) | ADS 审计 | 专项通过，基线存在失败 | 2026-12-09 | [设计](../design/ads-audit.md) |
 | [operation-log.md](operation-log.md) | 操作日志 operation.log | 有条件通过：本机 105 项 `OK (skipped=1)`，链路检查通过；真实服务冒烟与平台采集待补验 | 2026-12-09 | [设计](../design/operation-log.md) |
 | [log-file-storage.md](log-file-storage.md) | 运行日志落文件：日志目录可配置、按天或大小滚动 | 有条件通过：本机 97 项 `OK (skipped=1)`，启动链路检查通过；真实服务冒烟、集成验收与平台采集待补验 | 2026-12-08 | [设计](../design/log-file-storage.md) |

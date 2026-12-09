@@ -282,6 +282,19 @@ class LoggingTests(unittest.TestCase):
         log_operation(operator="a\nb")
         self.assertEqual(len(read(directory / OPERATION_FILE_NAME).splitlines()), 1)
 
+    def test_operation_log_can_use_its_own_directory(self):
+        run_directory = run_log_directory(self)
+        audit_directory = run_log_directory(self) / "audit"  # created together with the file
+        self.use_stderr(terminal=False)
+        setup_logging("INFO", log_dir=run_directory, operation_log_dir=audit_directory, enqueue=False)
+        logger.info("ordinary record")
+        log_operation(operator="u001")
+        logger.complete()
+        self.assertEqual([path.name for path in run_directory.iterdir()], [LOG_FILE_NAME])
+        self.assertEqual([path.name for path in audit_directory.iterdir()], [OPERATION_FILE_NAME])
+        self.assertIn('"operator":"u001"', read(audit_directory / OPERATION_FILE_NAME))
+        self.assertIn(" - ordinary record\n", read(run_directory / LOG_FILE_NAME))
+
     def test_interactive_terminal_keeps_receiving_records(self):
         directory = run_log_directory(self)
         stderr = self.use_stderr(terminal=True)

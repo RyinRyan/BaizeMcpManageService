@@ -42,7 +42,8 @@ class ConfigTests(unittest.TestCase):
         result = load(config)
         self.assertEqual(result["server"], {"host": "0.0.0.0", "port": 9000, "log_level": "debug",
                                             "context_path": "/baize-mcp-manage",
-                                            "log_dir": str(SERVICE_DIR / "applog" / "logs")})
+                                            "log_dir": str(SERVICE_DIR / "applog" / "logs"),
+                                            "operation_log_dir": str(SERVICE_DIR / "applog" / "logs")})
         self.assertEqual(result["database"]["url"], "postgresql+psycopg://remote")
         self.assertEqual(result["textwise"], {"url": ""})
         self.assertEqual(result["account_migration"], {"cron": "0 2 * * *", "url": ""})
@@ -78,6 +79,28 @@ class ConfigTests(unittest.TestCase):
             config["server"]["log_dir"] = bad
             with self.subTest(log_dir=bad), \
                     self.assertRaisesRegex(ValueError, "server.log_dir must be a non-empty directory path"):
+                load(config)
+
+    def test_operation_log_dir(self):
+        config = local_config()
+        default = str(SERVICE_DIR / "applog" / "logs")
+        # Without a directory of its own, the operation log follows the run log directory.
+        self.assertEqual(load(config)["server"]["operation_log_dir"], default)
+        absolute = str(Path(tempfile.gettempdir()).resolve() / "baize-logs")
+        config["server"]["log_dir"] = absolute
+        self.assertEqual(load(config)["server"]["operation_log_dir"], absolute)
+        config["server"]["operation_log_dir"] = " ./audit/ops "
+        server = load(config)["server"]
+        self.assertEqual(server["operation_log_dir"], str(SERVICE_DIR / "audit" / "ops"))
+        self.assertEqual(server["log_dir"], absolute)
+        # A null value selects the run log directory again.
+        config["server"]["operation_log_dir"] = None
+        self.assertEqual(load(config)["server"]["operation_log_dir"], absolute)
+        self.assertEqual(load({"nacos": config["nacos"]})["server"]["operation_log_dir"], default)
+        for bad in ("", "   ", 3, True, ["logs"], "{time}/logs"):
+            config["server"]["operation_log_dir"] = bad
+            with self.subTest(operation_log_dir=bad), self.assertRaisesRegex(
+                    ValueError, "server.operation_log_dir must be a non-empty directory path"):
                 load(config)
 
     def test_nacos_is_always_consulted(self):
