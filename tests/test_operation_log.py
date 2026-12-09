@@ -1,6 +1,7 @@
 """Operation log: every management request including queries leaves one record with operator, action and result."""
+import asyncio
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException
@@ -25,6 +26,17 @@ def build_app():
     """A host app with the handlers of the management API but no database behind the routes."""
     app = FastAPI()
     app.add_middleware(OperationLog)
+
+    @app.delete("/bz_router/tool/{app_id}")
+    def remove_tool(app_id: str):
+        with patch("src.config.settings.settings", return_value=SETTINGS):
+            from src.mcp_management.services.baizeagents_service import BaizeagentsService
+        db = Mock()
+        db.query.return_value.filter_by.return_value.delete.return_value = 1
+        if app_id == "rollback":
+            db.commit.side_effect = RuntimeError("private database error")
+        BaizeagentsService(db).remove_tool(app_id)
+        return {}
 
     @app.post("/api_mkt/tool", status_code=201)
     async def import_tools_from_spec(x_user_id: str = Header(...)):
@@ -63,6 +75,28 @@ class OperationLogTests(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(record["operation_time"], record["operation_end_time"])
         self.assertLessEqual(record["operation_end_time"], record["log_print_time"])
         return record
+
+    async def test_sync_service_isolation(self):
+        ids = {f"app{i}" for i in range(12)}
+        responses = await asyncio.gather(*(self.client.delete(
+            f"/bz_router/tool/{key}", headers={"x-user-id": key}) for key in ids))
+        self.assertTrue(all(response.status_code == 200 for response in responses))
+        self.assertEqual(self.log.call_count, len(ids))
+        events = [call.kwargs for call in self.log.call_args_list]
+        self.assertEqual({event["object_id"] for event in events}, ids)
+        for event in events:
+            self.assertEqual(event["object_id"], event["operator"])
+            self.assertEqual(event["object_type"], "白泽智能体")
+            self.assertEqual(event["operation_type"], "注销")
+            self.assertEqual(event["operation_result"], "成功")
+
+    async def test_failed_commit(self):
+        response = await self.client.delete("/bz_router/tool/rollback")
+        self.assertEqual(response.status_code, 500)
+        event = self.record()
+        self.assertEqual(event["object_id"], "rollback")
+        self.assertEqual(event["operation_result"], "失败")
+        self.assertNotIn("private database error", str(event))
 
     async def test_import(self):
         await self.client.post("/api_mkt/tool", headers={"x-user-id": "u001"})

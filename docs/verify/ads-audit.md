@@ -18,3 +18,7 @@ Python 3.12，安装 requirements.txt 后执行。初次环境 SOCKS 缺少 sock
 |test_database_roundtrip.py|跳过，skipped=1|
 
 上线前在 ADS 核对采集路径、代理源 IP 和字段解析。
+
+## 业务上下文回归
+
+同上命令及集成环境限制。专项首次单独运行缺少数据库配置，模拟配置后 30 项通过。test_sync_service_isolation 通过 12 个并发请求调用同步白泽 Service，test_failed_commit 模拟提交失败，均验证单条记录和对象归属。全量 108 项，106 通过、1 跳过、1 项原工号探针失败。

@@ -20,6 +20,7 @@ from anyio import from_thread
 from src.utils.common_logger import logger
 from src.utils.constants import TZ_UTC_8
 from src.utils.decorators import transactional
+from src.utils.operation_log import set_operation_context
 from src.mcp_runtime.importer import compile_import, ImportedTool
 from src.utils.time_util import date_format
 
@@ -37,6 +38,7 @@ class ToolService:
         :param user_id: 用户ID
         :return: 更新后的tools
         """
+        set_operation_context("MCP工具", "-", "导入", "导入MCP工具")
         try:
             tool_integrations = from_thread.run(compile_import, openapi_spec)
             base_url = openapi_spec['servers'][0]['url']
@@ -46,6 +48,11 @@ class ToolService:
             tools_create = self._create_tools(tool_integrations, user_id, base_url)
             self._update_or_insert_tools(tools_create, user_id)
 
+            sample = tools_create[:20]
+            ids = ",".join(str(item.id) for item in sample) or "-"
+            names = "、".join(item.name for item in sample)
+            suffix = "（仅列前20项）" if len(tools_create) > 20 else ""
+            set_operation_context("MCP工具", ids, "导入", f"导入{len(tools_create)}个MCP工具{suffix}：{names}")
             return [ToolResponse.model_validate(t) for t in tools_create]
 
         except (ValueError, SQLAlchemyError) as e:
@@ -54,6 +61,7 @@ class ToolService:
 
     @transactional
     def update_tools_from_spec(self, tool_id, openapi_spec, user_id):
+        set_operation_context("MCP工具", tool_id, "修改", "修改MCP工具")
         old = self._get_tool(tool_id)
         if old.author != user_id:
             raise HTTPException(403, "只有工具作者可以更新")
@@ -69,6 +77,7 @@ class ToolService:
                 setattr(old, key, getattr(create, key))
             old.updated_at = datetime.now(TZ_UTC_8)
             self.db.flush()
+            set_operation_context("MCP工具", tool_id, "修改", f"修改MCP工具：{old.name}")
             return ToolResponse.model_validate(old)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
@@ -77,6 +86,7 @@ class ToolService:
 
     @transactional
     def delete_tool(self, tool_id: UUID, user_id: str):
+        set_operation_context("MCP工具", tool_id, "删除", "删除MCP工具")
         try:
             # 查询工具
             tool = self._get_tool(tool_id)
@@ -88,6 +98,7 @@ class ToolService:
 
             # 检查工具是否在服务器中
             self._check_tool_reference(tool, tool_id)
+            set_operation_context("MCP工具", tool_id, "删除", f"删除MCP工具：{tool.name}")
             tool_mapper.delete_tool_by_id(self.db, tool_id)
 
             # 从服务器管理器中移除工具
@@ -98,14 +109,17 @@ class ToolService:
             raise HTTPException(HttpStatusCode.SERVER_ERROR, detail='删除MCP工具失败')
 
     def get_tool(self, tool_id: UUID):
+        set_operation_context("MCP工具", tool_id, "查询", "查询MCP工具")
         try:
             tool = self._get_tool(tool_id)
+            set_operation_context("MCP工具", tool_id, "查询", f"查询MCP工具：{tool.name}")
             return ToolResponse.model_validate(tool)
         except (ValidationError, SQLAlchemyError) as e:
             logger.exception(f'Failed to get tool: {e}')
             raise HTTPException(HttpStatusCode.SERVER_ERROR, detail='获取MCP工具失败')
 
     def filter_tools(self, tool_filter: str = None, sort_by: str = None, sort_order: str = "asc", author: str = None):
+        set_operation_context("MCP工具", "tools", "查询", "查询MCP工具列表")
         try:
             return tool_mapper.search_tools_with_pagination(
                 self.db,

@@ -6,6 +6,7 @@ from src.database.table.baize_table import BaizeTool
 from src.mcp_management.schemas.tool import duplicate_tool_name_message
 from src.mcp_runtime.baize_schema import make_spec
 from src.utils.decorators import transactional
+from src.utils.operation_log import set_operation_context
 
 
 class BaizeagentsService:
@@ -14,6 +15,7 @@ class BaizeagentsService:
 
     @transactional
     def add_tool(self, app_info, author):
+        set_operation_context("白泽智能体", app_info.appId, "注册", f"注册白泽智能体：{app_info.operationId}")
         try:
             spec = make_spec(app_info)
         except ValueError as exc:
@@ -33,6 +35,7 @@ class BaizeagentsService:
 
     @transactional
     def remove_tool(self, app_id):
+        set_operation_context("白泽智能体", app_id, "注销", "注销白泽智能体")
         count = self.db.query(BaizeTool).filter_by(app_id=app_id).delete(synchronize_session=False)
         if not count:
             raise HTTPException(404, "工具未找到")

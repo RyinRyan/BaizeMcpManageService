@@ -1,4 +1,5 @@
 """One ADS audit event per completed management API request."""
+from contextvars import ContextVar
 from datetime import datetime
 from time import monotonic
 from uuid import uuid4
@@ -12,6 +13,31 @@ from src.utils.constants import TZ_UTC_8
 COMMANDS = {"GET": "查", "POST": "增", "PUT": "改", "PATCH": "改", "DELETE": "删"}
 TYPES = {"GET": "查询", "POST": "新增", "PUT": "修改", "PATCH": "修改", "DELETE": "删除"}
 SPECIAL_TYPES = {"import_tools_from_spec": "导入", "create_server": "创建"}
+
+
+# AnyIO copies the context into worker threads. Mutate the per-request dict in place.
+_current: ContextVar[dict | None] = ContextVar("audit_event", default=None)
+FAILURES = {400: "业务校验失败", 401: "未认证", 403: "无操作权限", 404: "对象不存在",
+            409: "名称或资源冲突", 422: "参数校验失败"}
+
+
+def set_operation_context(object_type, object_id, operation_type, operation_context):
+    event = _current.get()
+    if event is not None:
+        event.update(object_type=object_type, object_id=str(object_id), operation_type=operation_type,
+                     operation_context=operation_context)
+
+
+def _business_fields(method, template, route, status):
+    fields = dict(_current.get() or {})
+    fields.setdefault("object_type", "应用API")
+    fields.setdefault("object_id", f"{method} {template}")
+    fields.setdefault("operation_type", SPECIAL_TYPES.get(route.name, TYPES[method]))
+    detail = fields.get("operation_context", "")
+    if status >= 400:
+        detail += " " + FAILURES.get(status, "服务异常" if status >= 500 else "请求失败")
+    fields["operation_context"] = detail.strip()
+    return fields
 
 
 def _now() -> str:
@@ -31,14 +57,15 @@ def _record(scope, started, elapsed, status):
     template = route.path if route.path.startswith(f"/{prefix}/") else f"/{prefix}{route.path}"
     headers = Headers(scope=scope)
     client = scope.get("client")
+    fields = _business_fields(method, template, route, status)
+    detail = fields.pop("operation_context")
     log_operation(
         log_ID=uuid4().hex, operator_ip=client[0] if client else "-",
         operator=headers.get("x-user-id") or headers.get("x-app-id") or "-",
         operation_time=started, operation_end_time=_now(),
-        object_type="应用API", object_id=f"{method} {template}",
-        operation_type=SPECIAL_TYPES.get(route.name, TYPES[method]),
+        **fields,
         operation_commands=COMMANDS[method],
-        operation_context=f"{method} {scope['path']} HTTP {status} {elapsed:.2f}ms",
+        operation_context=f"{detail} {method} {scope['path']} HTTP {status} {elapsed:.2f}ms",
         operation_result="成功" if 200 <= status < 300 else "失败",
         log_print_time=_now(),
     )
@@ -55,6 +82,7 @@ class OperationLog:
 
         started, clock = _now(), monotonic()
         status = 500
+        token = _current.set({})
 
         async def observe_send(message: Message) -> None:
             nonlocal status
@@ -68,4 +96,7 @@ class OperationLog:
             status = 500
             raise
         finally:
-            _record(scope, started, (monotonic() - clock) * 1000, status)
+            try:
+                _record(scope, started, (monotonic() - clock) * 1000, status)
+            finally:
+                _current.reset(token)

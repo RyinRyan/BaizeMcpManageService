@@ -23,6 +23,7 @@ from src.mcp_management.schemas.tool_reference import ToolReferenceCreate
 from src.utils.common_logger import logger
 from src.utils.constants import TZ_UTC_8
 from src.utils.decorators import transactional
+from src.utils.operation_log import set_operation_context
 from src.utils.time_util import date_format
 
 
@@ -38,6 +39,7 @@ class ServerService:
         :param server_create: The create request.
         :return: The success response of the creation.
         """
+        set_operation_context("MCP服务", "-", "创建", "创建MCP服务")
         try:
             self._validate_tools(server_create.tool_list)
             server_create.id = uuid4()
@@ -62,6 +64,7 @@ class ServerService:
             logger.info(
                 f'[ServerService] Server {server_create.id} has been created successfully. It has {tools_count} tools'
             )
+            set_operation_context("MCP服务", mcp_server.id, "创建", f"创建MCP服务：{mcp_server.name}")
             server_response = ServerResponse.model_validate(mcp_server)
             server_response.tools_count = tools_count
 
@@ -80,9 +83,11 @@ class ServerService:
         :param server_id: The ID of the mcp_server to be deleted.
         :return: The delete response.
         """
+        set_operation_context("MCP服务", server_id, "删除", "删除MCP服务")
         try:
             mcp_server = self._get_server(server_id)
             self._check_permissions(mcp_server, user_id)
+            set_operation_context("MCP服务", mcp_server.id, "删除", f"删除MCP服务：{mcp_server.name}")
             tool_reference_mapper.delete_tool_reference(db=self.db, server_id=server_id)
             logger.info(f'[ServerService] The tools reference of mcp_server {server_id} has been deleted successfully.')
             server_mapper.delete_server(db=self.db, server_id=server_id)
@@ -97,9 +102,11 @@ class ServerService:
         :param server_id: The server ID.
         :return: The get server response.
         """
+        set_operation_context("MCP服务", server_id, "查询", "查询MCP服务")
         try:
             mcp_server = self._get_server(server_id)
             mcp_tools = tool_mapper.get_tools_by_server(db=self.db, server_id=server_id)
+            set_operation_context("MCP服务", mcp_server.id, "查询", f"查询MCP服务：{mcp_server.name}")
             response = ServerDetailsResponse.model_validate(mcp_server)
             response.tools = [ToolResponse.model_validate(mcp_tool) for mcp_tool in mcp_tools]
             return response
@@ -109,6 +116,7 @@ class ServerService:
 
     def filter_server(self, server_filter: str = None, sort_by: str = None, sort_order: str = "asc",
                       author: str = None) -> Page[ServerResponse]:
+        set_operation_context("MCP服务", "servers", "查询", "查询MCP服务列表")
         try:
             return server_mapper.search_servers_with_pagination(
                 db=self.db,
@@ -129,6 +137,7 @@ class ServerService:
         :param server_id: The ID of the server to be updated.
         :return: The updated server response.
         """
+        set_operation_context("MCP服务", server_id, "修改", "修改MCP服务")
         mcp_server = self._get_server(server_id)
         self._check_permissions(mcp_server, user_id)
         update_data = self._prepare_update_data(server_update)
@@ -139,6 +148,7 @@ class ServerService:
                 logger.info(f'Updating server info for {mcp_server.id}')
                 update_server_info(db=self.db, server=mcp_server, update_data=update_data)
                 logger.info(f'Successfully updated server info for {mcp_server.id}')
+            set_operation_context("MCP服务", mcp_server.id, "修改", f"修改MCP服务：{mcp_server.name}")
             response = ServerResponse.model_validate(mcp_server)
             response.tools_count = tools_count
             return response
