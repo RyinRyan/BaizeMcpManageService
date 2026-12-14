@@ -1,28 +1,41 @@
-"""Look up application subscriptions and credentials for a user and app on every call; nothing is cached."""
-from src.utils.outbound import sync_client
+"""Read subscriptions and credentials from AM on every request without sharing user state."""
+
+import httpx
+from fastmcp.exceptions import ToolError
+from fastmcp.server.dependencies import get_http_request
 
 from src.config.settings import required
 
+from .clients import ClientPools
 
-def subscribed(user, app):
+
+def pools() -> ClientPools:
+    return get_http_request().state.clients
+
+
+async def _lookup(field: str, params: dict) -> object:
+    url = required("mcp", "baizeagent", field)
+    try:
+        async with pools().borrow("am." + field, url, 10) as client:
+            response = await client.get(url, params=params)
+            response.raise_for_status()
+            payload = response.json()
+            return payload.get("data") if isinstance(payload, dict) else None
+    except (httpx.HTTPError, ValueError):
+        raise ToolError("AM lookup failed") from None
+
+
+async def subscribed(user: str, app: str) -> list[str]:
     if not user or not app:
         return []
-    url = required("mcp", "baizeagent", "subscribed")
-    with sync_client(url, timeout=10) as client:
-        response = client.get(url, params={"userId": user, "type": app})
-    response.raise_for_status()
-    ids = response.json().get("data")
-    if not isinstance(ids, list):
-        raise ValueError("Invalid subscription-service response")
+    ids = await _lookup("subscribed", {"userId": user, "type": app})
+    if not isinstance(ids, list) or not all(isinstance(item, str) for item in ids):
+        raise ToolError("Invalid subscription-service response")
     return ids
 
 
-def app_key(app_id, user, app):
-    url = required("mcp", "baizeagent", "apiKey")
-    with sync_client(url, timeout=10) as client:
-        response = client.get(url, params={"difyAppId": app_id, "userId": user, "type": app})
-    response.raise_for_status()
-    key = response.json().get("data")
+async def app_key(app_id: str, user: str, app: str) -> str:
+    key = await _lookup("apiKey", {"difyAppId": app_id, "userId": user, "type": app})
     if not isinstance(key, str) or not key:
-        raise ValueError("Application credential unavailable")
+        raise ToolError("Application credential unavailable")
     return key

@@ -9,7 +9,8 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from src.database.table.baize_table import BaizeTool, Base as BaizeBase
+from src.database.table.baize_table import BaizeTool
+from src.database.table.baize_table import Base as BaizeBase
 from src.database.table.mcp_crud import Base, McpTool, McpToolReference
 from src.mcp_management.schemas.server import ServerUpdateRequest
 from src.mcp_management.services.server_service import ServerService

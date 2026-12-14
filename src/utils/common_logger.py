@@ -5,6 +5,7 @@ terminal, for the rotating run log file and for the operation log file, and rout
 the standard ``logging`` module (uvicorn, FastMCP, SQLAlchemy, httpx, ...) into them, so the whole
 process writes one format with a UTC+8 timestamp.
 """
+
 import inspect
 import json
 import logging
@@ -22,9 +23,11 @@ from src.utils.constants import TZ_UTC_8
 TAKEN_OVER_LOGGERS = ("uvicorn", "fastmcp")
 LEVELS = ("TRACE", "DEBUG", "INFO", "SUCCESS", "WARNING", "ERROR", "CRITICAL")
 # Do not add {exception}: loguru appends the traceback itself, adding it here would print it twice.
-LOG_FORMAT = ("<green>{time:YYYY-MM-DD HH:mm:ss.SSS Z}</green> | <level>{level: <8}</level> | "
-              "<cyan>{extra[logger_name]}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
-              "<level>{message}</level>")
+LOG_FORMAT = (
+    "<green>{time:YYYY-MM-DD HH:mm:ss.SSS Z}</green> | <level>{level: <8}</level> | "
+    "<cyan>{extra[logger_name]}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
+    "<level>{message}</level>"
+)
 # Run log file written under server.log_dir. loguru renames a rotated file to
 # "<name>.<creation time>.log", so every file in the directory still matches the platform's "*.log".
 LOG_FILE_NAME = "baize-mcp-manage.log"
@@ -32,7 +35,6 @@ LOG_MAX_BYTES = 100 * 1024 * 1024
 LOG_RETENTION = "30 days"
 OPERATION_FILE_NAME = "operation.log"
 OPERATION_FORMAT = "{time:YYYY-MM-DD HH:mm:ss,SSS} [{thread.name}] WARN {message}"
-
 
 
 class InterceptHandler(logging.Handler):
@@ -84,12 +86,12 @@ def _is_terminal(stream):
         return False
 
 
-def log_operation(**fields):
+def log_operation(**fields) -> None:
     """Emit a single JSON line, escaping control characters in client input."""
     logger.bind(operation=True).warning(json.dumps(fields, ensure_ascii=False, separators=(",", ":")))
 
 
-def setup_logging(level="INFO", sink=None, log_dir=None, operation_log_dir=None, *, enqueue=True):
+def setup_logging(level="INFO", sink=None, log_dir=None, operation_log_dir=None, *, enqueue=True) -> tuple:
     """Format all logging through loguru sinks; ``level`` is the ``server.log_level`` value.
 
     Records go to ``<log_dir>/LOG_FILE_NAME`` when ``log_dir`` is given, and the records written by
@@ -115,11 +117,17 @@ def setup_logging(level="INFO", sink=None, log_dir=None, operation_log_dir=None,
     file_options = {**options, "rotation": _rotate_daily_or_full, "retention": LOG_RETENTION, "encoding": "utf-8"}
     if file_target is not None:
         file_id = logger.add(file_target, **file_options)
-    if operation_log_dir or log_dir:
-        operation_target = Path(operation_log_dir or log_dir) / OPERATION_FILE_NAME
-        operation_id = logger.add(operation_target,
-                                  **{**file_options, "level": 0, "format": OPERATION_FORMAT,
-                                     "filter": lambda record: record["extra"].get("operation") is True})
+    if directory := operation_log_dir or log_dir:
+        operation_target = Path(directory) / OPERATION_FILE_NAME
+        operation_id = logger.add(
+            operation_target,
+            **{
+                **file_options,
+                "level": 0,
+                "format": OPERATION_FORMAT,
+                "filter": lambda record: record["extra"].get("operation") is True,
+            },
+        )
     logger.configure(patcher=_patch_record)
     root = logging.getLogger()
     for existing in [handler for handler in root.handlers if isinstance(handler, InterceptHandler)]:

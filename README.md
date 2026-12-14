@@ -182,3 +182,18 @@ mcp:
 服务创建和更新拒绝重复工具 ID（400）。更新时用 `tool_list: []` 清空绑定，空更新或显式 null 返回 422。
 非法排序返回 422。市场和白泽工具的名称分别在各自表内唯一。现有数据库升级前请核对
 [索引与约束评审清单](docs/design/runtime-integrity.md)，服务不会自动修改已有表。
+
+## 本服务内的资源管理与观测
+
+同一部署单元内完成升级。AM、Dify、Textwise、网关和 Nacos 无需修改接口、请求参数或配置。
+服务本身需安装更新后的依赖。Linux x86_64 与 Python 3.12 可执行
+`python -m pip install -r requirements.txt -c requirements.lock` 使用验证版本。其他平台按 requirements.txt 安装。
+本地质量检查先安装 requirements-dev.txt，再运行 `sh build_scripts/verify.sh`。
+
+新增运维端点沿用 server.context_path。GET /health/live 表示进程存活；
+GET /health/ready 检查生命周期及数据库，等待最多两秒，失败返回 503；GET /metrics 返回 Prometheus 文本。
+这些路径不出现在业务 OpenAPI 中。无需搭建采集平台即可使用，指标没有用户名、工具名或请求路径标签。
+响应附加 X-Request-ID 和 X-Trace-ID。DEBUG 级别可查询本地跨度，默认不外发链路数据。
+Uvicorn 连接保活 30 秒。市场调用预算 30 秒，AM 单次查询 10 秒，Dify 流式调用预算 60 秒。
+使用统计按尝试次数异步批写，正常关停排空，异常退出、持续过载或写入失败可能丢失，关注 usage_events_dropped_total。
+ADS 审计仍独立写 operation.log。详见[运行时设计](docs/design/runtime-hardening.md)与[验证记录](docs/verify/runtime-hardening.md)。

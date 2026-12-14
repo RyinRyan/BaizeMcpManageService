@@ -1,7 +1,7 @@
 """Code style guards: production modules import only at module level and every Python file opens with a docstring."""
 import ast
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[1]
 PRODUCTION = [BASE / "main.py", BASE / "pack.py", *sorted((BASE / "src").rglob("*.py"))]

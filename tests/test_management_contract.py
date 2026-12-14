@@ -1,7 +1,7 @@
 """Check that all original decorated REST operations are installed by the single host."""
 import ast
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[1]
 
@@ -11,7 +11,9 @@ class ManagementContractTests(unittest.TestCase):
         import asyncio
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
+
         import httpx
+
         from src.config.settings import load_settings
 
         config = {"server": {"context_path": "/platform/catalog"},
@@ -43,8 +45,10 @@ class ManagementContractTests(unittest.TestCase):
         import asyncio
         from types import SimpleNamespace
         from unittest.mock import patch
+
         import httpx
         from fastapi import Request
+
         from src.config.settings import load_settings
 
         config = {"server": {"context_path": "/platform/catalog"},
@@ -140,7 +144,9 @@ class ManagementContractTests(unittest.TestCase):
         import asyncio
         from types import SimpleNamespace
         from unittest.mock import patch
+
         import httpx
+
         from src.mcp_management.services.author_display import AuthorDirectory
 
         calls = []
@@ -182,7 +188,9 @@ class ManagementContractTests(unittest.TestCase):
     def test_market_author_page_waits_for_queued_lookups(self):
         import asyncio
         from types import SimpleNamespace
+
         import httpx
+
         from src.mcp_management.services.author_display import AuthorDirectory
 
         async def respond(request):

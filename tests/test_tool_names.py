@@ -10,7 +10,6 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-
 LOCAL_SETTINGS = {
     "server": {"host": "127.0.0.1", "port": 8000, "log_level": "INFO"},
     "database": {"url": "postgresql+psycopg://user:password@127.0.0.1:1/none"},
@@ -141,6 +140,7 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
     async def test_http_response_carries_duplicate_name_message(self):
         import httpx
         from fastapi import FastAPI
+
         from src.database.conn import get_db
         from src.mcp_management.host import install_management
 
@@ -167,8 +167,8 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
 
     def test_baize_registration_rejects_name_already_registered(self):
         from src.database.table.baize_table import BaizeTool
-        from src.mcp_management.services.baizeagents_service import BaizeagentsService
-        service = BaizeagentsService(self.db)
+        from src.mcp_management.services.baizeagents_service import BaizeAgentService
+        service = BaizeAgentService(self.db)
         self.assertEqual(service.add_tool(baize_request("chat"), "alice"), ["chat"])
         with self.assertDuplicateName(409, "chat", prefix="[duplicate name] "):
             service.add_tool(baize_request("chat", app_id="app-2"), "alice")

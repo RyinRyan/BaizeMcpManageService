@@ -1,7 +1,8 @@
 """Project only the columns needed for MCP discovery and invocation."""
+
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import Text, cast, select
 from sqlalchemy.orm import Session
 
 from src.database.table.baize_table import BaizeTool
@@ -13,10 +14,12 @@ def endpoint_id(db: Session, endpoint: str) -> UUID | None:
 
 
 def market_definitions(db: Session, endpoint: str, server_id: UUID, name: str | None) -> list[tuple]:
-    stmt = (select(McpTool.name, McpTool.base_url, McpTool.route, McpTool.author)
-            .join(McpToolReference, McpToolReference.tool_id == McpTool.id)
-            .join(McpServer, McpServer.id == McpToolReference.server_id)
-            .where(McpServer.endpoint == endpoint, McpServer.id == server_id))
+    stmt = (
+        select(McpTool.name, McpTool.base_url, cast(McpTool.route, Text), McpTool.author)
+        .join(McpToolReference, McpToolReference.tool_id == McpTool.id)
+        .join(McpServer, McpServer.id == McpToolReference.server_id)
+        .where(McpServer.endpoint == endpoint, McpServer.id == server_id)
+    )
     if name is not None:
         stmt = stmt.where(McpTool.name == name).limit(2)
     else:

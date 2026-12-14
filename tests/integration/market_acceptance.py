@@ -1,9 +1,9 @@
 """Run against an already started Baize test service on the same host."""
 import argparse
 import asyncio
+import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-import unittest
 from uuid import uuid4
 
 import httpx
@@ -163,6 +163,10 @@ class Acceptance(unittest.TestCase):
             async with mcp_client(BASE + "/baize/mcp") as client:
                 return [tool.name for tool in await client.list_tools()]
         self.assertEqual(asyncio.run(anonymous_catalog()), [])
+        # AM may unregister without a user header.
+        response = httpx.delete(BASE + path, trust_env=False)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.api("POST", collection, 200, json=payload), [name])
         self.api("DELETE", path, 200)
         self.api("DELETE", path, 404)
 

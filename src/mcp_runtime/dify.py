@@ -1,8 +1,10 @@
 """Decode a line-oriented Dify SSE stream. HTTP libraries handle byte boundaries."""
+
 import json
+from collections.abc import AsyncIterator
 
 
-async def frames(lines):
+async def frames(lines) -> AsyncIterator[dict]:
     parts = []
     frame_size = 0
     async for line in lines:
@@ -20,7 +22,7 @@ async def frames(lines):
         raise ValueError("incomplete SSE frame")
 
 
-async def consume(lines, chat, notify):
+async def consume(lines, chat, notify) -> str:
     result = [{"from": "dify"}]
     total_size = 0
     async for item in frames(lines):

@@ -1,9 +1,10 @@
 """Translate the legacy stored route without importing a FastMCP 2.x class."""
-from copy import deepcopy
+
 from collections.abc import Mapping
+from copy import deepcopy
 
 
-def spec_for(name, route):
+def spec_for(name, route) -> dict:
     route = deepcopy(route)
     path = route["path"]
     method = route["method"].lower()
@@ -19,8 +20,11 @@ def spec_for(name, route):
         schema = item.get("schema", item.get("schema_"))
         if location not in {"query", "header", "cookie", "path"} or not isinstance(schema, dict):
             raise ValueError(f"{name}: unsupported parameter {item.get('name')}")
-        converted = {k: item[k] for k in ("name", "description", "required", "style", "explode", "allowReserved")
-                     if item.get(k) is not None}
+        converted = {
+            k: item[k]
+            for k in ("name", "description", "required", "style", "explode", "allowReserved")
+            if item.get(k) is not None
+        }
         converted.update({"in": location, "schema": schema})
         op["parameters"].append(converted)
     _set_request_body(name, route, op)
@@ -28,8 +32,12 @@ def spec_for(name, route):
     if not isinstance(responses, Mapping) or not responses:
         raise ValueError(f"{name}: missing response definitions")
     op["responses"] = _legacy_responses(responses)
-    doc = {"openapi": route.get("openapi_version") or "3.0.3", "info": {"title": name, "version": "1"},
-           "paths": {path: {method: op}}, "components": {"schemas": route.get("schema_definitions") or {}}}
+    doc = {
+        "openapi": route.get("openapi_version") or "3.0.3",
+        "info": {"title": name, "version": "1"},
+        "paths": {path: {method: op}},
+        "components": {"schemas": route.get("schema_definitions") or {}},
+    }
     check_refs(doc, doc)
     return doc
 
@@ -49,14 +57,14 @@ def _legacy_responses(responses):
     return converted
 
 
-def check_refs(node, root):
+def check_refs(node, root) -> None:
     if isinstance(node, list):
         for value in node:
             check_refs(value, root)
     elif isinstance(node, dict):
         if "$ref" in node:
             ref = node["$ref"]
-            if not ref.startswith("#/"):
+            if not isinstance(ref, str) or not ref.startswith("#/"):
                 raise ValueError("external reference requires a bundled document")
             current = root
             for piece in ref[2:].split("/"):

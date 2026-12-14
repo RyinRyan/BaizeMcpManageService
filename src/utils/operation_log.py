@@ -1,4 +1,5 @@
 """One ADS audit event per completed management API request."""
+
 from contextvars import ContextVar
 from datetime import datetime
 from time import monotonic
@@ -17,15 +18,25 @@ SPECIAL_TYPES = {"import_tools_from_spec": "导入", "create_server": "创建"}
 
 # AnyIO copies the context into worker threads. Mutate the per-request dict in place.
 _current: ContextVar[dict | None] = ContextVar("audit_event", default=None)
-FAILURES = {400: "业务校验失败", 401: "未认证", 403: "无操作权限", 404: "对象不存在",
-            409: "名称或资源冲突", 422: "参数校验失败"}
+FAILURES = {
+    400: "业务校验失败",
+    401: "未认证",
+    403: "无操作权限",
+    404: "对象不存在",
+    409: "名称或资源冲突",
+    422: "参数校验失败",
+}
 
 
-def set_operation_context(object_type, object_id, operation_type, operation_context):
+def set_operation_context(object_type, object_id, operation_type, operation_context) -> None:
     event = _current.get()
     if event is not None:
-        event.update(object_type=object_type, object_id=str(object_id), operation_type=operation_type,
-                     operation_context=operation_context)
+        event.update(
+            object_type=object_type,
+            object_id=str(object_id),
+            operation_type=operation_type,
+            operation_context=operation_context,
+        )
 
 
 def _business_fields(method, template, route, status):
@@ -60,9 +71,11 @@ def _record(scope, started, elapsed, status):
     fields = _business_fields(method, template, route, status)
     detail = fields.pop("operation_context")
     log_operation(
-        log_ID=uuid4().hex, operator_ip=client[0] if client else "-",
+        log_ID=uuid4().hex,
+        operator_ip=client[0] if client else "-",
         operator=headers.get("x-user-id") or headers.get("x-app-id") or "-",
-        operation_time=started, operation_end_time=_now(),
+        operation_time=started,
+        operation_end_time=_now(),
         **fields,
         operation_commands=COMMANDS[method],
         operation_context=f"{detail} {method} {scope['path']} HTTP {status} {elapsed:.2f}ms",

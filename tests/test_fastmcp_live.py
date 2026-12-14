@@ -143,6 +143,7 @@ class RequestScopedProviderTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_startup_does_not_list_request_scoped_tools(self):
         from fastmcp.server.providers import AggregateProvider
+
         from src.mcp_runtime.providers import RequestScopedProvider
 
         class Probe(RequestScopedProvider):
@@ -159,6 +160,7 @@ class RequestScopedProviderTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_listing_failure_is_logged_with_its_leaf_traceback(self):
         from fastmcp.server.providers import AggregateProvider
+
         from src.mcp_runtime.providers import RequestScopedProvider
 
         class Probe(RequestScopedProvider):
@@ -219,7 +221,9 @@ class LiveHttpTests(unittest.TestCase):
 
     def test_mcp_apps_initialize_while_a_proxy_intercepts_loopback(self):
         import httpx
-        from src.mcp_runtime import app as app_module, market, repository
+
+        from src.mcp_runtime import app as app_module
+        from src.mcp_runtime import repository
         from src.tool_definition.baize_schema import make_spec
         from src.tool_definition.importer import operations
 
@@ -240,8 +244,8 @@ class LiveHttpTests(unittest.TestCase):
             patch.object(repository, "endpoint_id", lambda ep: ep if ep in self.bindings else None),
             patch.object(repository, "market_rows", lambda ep, sid, name=None: self.bindings.get(ep)),
             patch.object(repository, "baize_rows", lambda ids, name: list(self.baize)),
-            patch.object(market, "record_usage", lambda *args: None),
-            patch("src.mcp_runtime.baize.query_subscribe_list", lambda user, app: ["app-1"]),
+            patch("src.mcp_runtime.usage.record_usage", lambda *args: None),
+            patch("src.mcp_runtime.baize.query_subscribe_list", return_value=["app-1"]),
         ]:
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -290,7 +294,9 @@ class LiveHttpTests(unittest.TestCase):
 
     def test_managed_header_through_market_endpoint(self):
         import httpx2
-        from src.mcp_runtime import app as app_module, market, repository
+
+        from src.mcp_runtime import app as app_module
+        from src.mcp_runtime import repository
         from src.tool_definition.importer import operations
 
         origin = "https://upstream.example"
@@ -316,8 +322,9 @@ class LiveHttpTests(unittest.TestCase):
                             "allowed_targets": [origin + "/users"]}}}}
         with patch.object(repository, "endpoint_id", lambda ep: ep if ep in self.bindings else None), \
                 patch.object(repository, "market_rows", lambda ep, sid, name=None: self.bindings.get(ep)), \
-                patch.object(market, "record_usage", lambda *args: None), \
+                patch("src.mcp_runtime.usage.record_usage", lambda *args: None), \
                 patch.object(app_module, "upstream_client", upstream_client), \
+                patch("src.mcp_runtime.market_tool.settings", return_value=secrets), \
                 patch.object(app_module, "settings", return_value=secrets), \
                 live_service(app_module.create_app()) as base:
             async def exercise():

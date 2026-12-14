@@ -1,9 +1,10 @@
 """Extract platform-managed header references without exposing their values."""
-from copy import deepcopy
+
 import re
+from copy import deepcopy
 
 
-def public_spec(document):
+def public_spec(document) -> tuple[dict, dict]:
     """Return a public OpenAPI document and its header-to-secret references."""
     spec = deepcopy(document)
     managed = {}

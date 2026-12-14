@@ -17,14 +17,18 @@ from uuid import uuid4
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-
-from src.utils.request_diagnostics import MAX_BODY_BYTES, RequestDiagnostics
-
 from loguru import logger
 
-from src.utils.common_logger import (LOG_FILE_NAME, OPERATION_FILE_NAME, InterceptHandler, _rotate_daily_or_full,
-                                     log_operation, setup_logging)
+from src.utils.common_logger import (
+    LOG_FILE_NAME,
+    OPERATION_FILE_NAME,
+    InterceptHandler,
+    _rotate_daily_or_full,
+    log_operation,
+    setup_logging,
+)
 from src.utils.constants import TZ_UTC_8
+from src.utils.request_diagnostics import MAX_BODY_BYTES, RequestDiagnostics
 
 
 class Stream(io.StringIO):

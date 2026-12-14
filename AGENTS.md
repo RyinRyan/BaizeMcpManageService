@@ -21,6 +21,7 @@
 | `src/database/` | `table/` SQLAlchemy 模型、`mapper/` 查询与写入、`conn.py` 引擎与会话、`init_test_db.py` 显式建表 |
 | `src/mcp_runtime/` | 市场 MCP（`/market/mcp/<endpoint>`）与白泽 MCP（`/baize/mcp`）：绑定读取、编译缓存、调用前校验、Dify 流处理；`providers.py` 请求作用域 Provider 基类，`upstream.py` 工具上游客户端 |
 | `src/tool_definition/` | 管理和运行时共享的 OpenAPI 编译、工具定义转换及历史格式兼容 |
+| `src/jobs/` | 工号迁移调度、分布式锁和上游查询，数据库分页与更新见 account_mapper.py |
 | `src/utils/` | `common_logger.py`（loguru）、`decorators.py`（事务）、`constants.py`（`TZ_UTC_8`）、`time_util.py` |
 | `tests/` | unittest 用例；`tests/integration/` 为针对运行中服务的验收脚本 |
 | `docs/design/` | 需求与设计文档 |
@@ -85,7 +86,7 @@
 
 ### 工号切换
 
-所有涉及工号的新增功能都必须对接现有工号切换定时任务（`src/account_migration.py`）。复用已有工号字段时，确认该字段已纳入迁移范围；新增存储工号的表或字段时，在同一变更中将其纳入任务，并覆盖资源归属、业务关联及历史记录中实际使用的工号。仅查询或展示工号的功能应使用迁移后的工号。
+所有涉及工号的新增功能都必须对接现有工号切换定时任务（`src/jobs/account_migration.py`）。复用已有工号字段时，确认该字段已纳入迁移范围；新增存储工号的表或字段时，在同一变更中将其纳入任务，并覆盖资源归属、业务关联及历史记录中实际使用的工号。仅查询或展示工号的功能应使用迁移后的工号。
 
 回归测试须覆盖新增功能的换号场景，验证旧工号迁移后可通过新工号查询或使用原有数据；新增持久化字段还须验证任务重复执行时已迁移记录不再更新。
 

@@ -1,8 +1,9 @@
 """Load the process-wide configuration snapshot from config.yaml, optionally through Nacos."""
+
+import re
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
-import re
 from urllib.parse import urlsplit
 
 import nacos
@@ -17,8 +18,14 @@ CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.yaml"
 SERVICE_DIR = CONFIG_PATH.parent
 
 DEFAULT_LOG_DIR = str(SERVICE_DIR / "applog" / "logs")
-DEFAULT_SERVER = {"host": "127.0.0.1", "port": 8000, "log_level": "INFO", "context_path": "/baize-mcp-manage",
-                  "log_dir": DEFAULT_LOG_DIR, "operation_log_dir": DEFAULT_LOG_DIR}
+DEFAULT_SERVER = {
+    "host": "127.0.0.1",
+    "port": 8000,
+    "log_level": "INFO",
+    "context_path": "/baize-mcp-manage",
+    "log_dir": DEFAULT_LOG_DIR,
+    "operation_log_dir": DEFAULT_LOG_DIR,
+}
 DATABASE_FIELDS = ("host", "port", "user", "password", "database")
 BAIZE_FIELDS = ("url", "subscribed", "apiKey")
 POOL_FIELDS = ("pool_size", "max_overflow", "pool_timeout")
@@ -26,13 +33,13 @@ DEFAULT_POOL = {"pool_size": 20, "max_overflow": 20, "pool_timeout": 5}
 DEFAULT_ACCOUNT_MIGRATION_CRON = "0 2 * * *"
 
 
-def fetch_config(addresses, namespace, data_id, group, username, password):
+def fetch_config(addresses, namespace, data_id, group, username, password) -> str | None:
     auth = {"username": username, "password": password} if username else {}
     client = nacos.NacosClient(addresses, namespace=namespace, **auth)
     return client.get_config(data_id, group)
 
 
-def load_config(path=CONFIG_PATH):
+def load_config(path=CONFIG_PATH) -> Mapping:
     """Read config.yaml from disk and return its mapping."""
     path = Path(path)
     if not path.is_file():
@@ -46,7 +53,7 @@ def load_config(path=CONFIG_PATH):
     return document
 
 
-def load_settings(config, fetch=None):
+def load_settings(config, fetch=None) -> dict:
     """Split settings by source: config.yaml holds the bootstrap sections, Nacos delivers the rest."""
     if not isinstance(config, Mapping):
         raise ValueError("Configuration must be a YAML mapping")
@@ -54,11 +61,13 @@ def load_settings(config, fetch=None):
     if not isinstance(nacos_section, Mapping):
         raise ValueError("Configuration section nacos must be a mapping")
     document = _remote_document(nacos_section, fetch_config if fetch is None else fetch)
-    return {"server": _server(config.get("server")),
-            "database": _database(document),
-            "textwise": _textwise(document),
-            "account_migration": _account_migration(document),
-            "mcp": {"baizeagent": _baizeagent(document), "tool_secrets": _tool_secrets(document)}}
+    return {
+        "server": _server(config.get("server")),
+        "database": _database(document),
+        "textwise": _textwise(document),
+        "account_migration": _account_migration(document),
+        "mcp": {"baizeagent": _baizeagent(document), "tool_secrets": _tool_secrets(document)},
+    }
 
 
 def _valid_optional_url(url):
@@ -120,8 +129,11 @@ def _tool_secrets(document):
         for key in ("allowed_authors", "allowed_targets"):
             if not isinstance(entry.get(key), list) or not all(isinstance(v, str) and v for v in entry[key]):
                 raise ValueError(f"{label}.{key} must be a list of strings")
-        result[name] = {"value": value, "allowed_authors": list(entry["allowed_authors"]),
-                        "allowed_targets": list(entry["allowed_targets"])}
+        result[name] = {
+            "value": value,
+            "allowed_authors": list(entry["allowed_authors"]),
+            "allowed_targets": list(entry["allowed_targets"]),
+        }
     return result
 
 
@@ -164,14 +176,23 @@ def _server(section):
     if not isinstance(log_level, str) or not log_level.strip():
         raise ValueError("server.log_level must be a non-empty string")
     path = section.get("context_path", DEFAULT_SERVER["context_path"])
-    if (not isinstance(path, str) or not re.fullmatch(r"/?[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?", path)
-            or any(segment in {".", ".."} for segment in path.split("/"))):
+    if (
+        not isinstance(path, str)
+        or not re.fullmatch(r"/?[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?", path)
+        or any(segment in {".", ".."} for segment in path.split("/"))
+    ):
         raise ValueError("server.context_path must contain non-empty URL path segments without dot segments")
     log_dir = _log_dir(section.get("log_dir"), "server.log_dir")
     # The operation log shares the run log directory unless its own directory is configured.
     operation_log_dir = _log_dir(section.get("operation_log_dir"), "server.operation_log_dir", log_dir)
-    return {"host": host.strip(), "port": port, "log_level": log_level.strip(),
-            "context_path": "/" + path.strip("/"), "log_dir": log_dir, "operation_log_dir": operation_log_dir}
+    return {
+        "host": host.strip(),
+        "port": port,
+        "log_level": log_level.strip(),
+        "context_path": "/" + path.strip("/"),
+        "log_dir": log_dir,
+        "operation_log_dir": operation_log_dir,
+    }
 
 
 def _log_dir(value, label, default=DEFAULT_LOG_DIR):
@@ -243,8 +264,9 @@ def _reject_pool_in_url(url):
         raise ValueError("database.url must be a valid SQLAlchemy URL") from exc
     duplicated = sorted(set(query) & set(POOL_FIELDS))
     if duplicated:
-        raise ValueError("database.url must not contain pool options " + ", ".join(duplicated)
-                         + "; set database.<option> instead")
+        raise ValueError(
+            "database.url must not contain pool options " + ", ".join(duplicated) + "; set database.<option> instead"
+        )
 
 
 def _baizeagent(document):
@@ -278,11 +300,11 @@ def _optional_text(section, key, default):
 
 
 @lru_cache(maxsize=1)
-def settings():
+def settings() -> dict:
     return load_settings(load_config())
 
 
-def required(*path):
+def required(*path) -> str:
     value = settings()
     for part in path:
         value = value.get(part) if isinstance(value, Mapping) else None
@@ -291,15 +313,21 @@ def required(*path):
     return value
 
 
-def database_url():
+def database_url() -> URL | str:
     database = settings()["database"]
     if "url" in database:
         return database["url"]
-    return URL.create("postgresql+psycopg", username=database["user"], password=database["password"],
-                      host=database["host"], port=database["port"], database=database["database"])
+    return URL.create(
+        "postgresql+psycopg",
+        username=database["user"],
+        password=database["password"],
+        host=database["host"],
+        port=database["port"],
+        database=database["database"],
+    )
 
 
-def pool_options():
+def pool_options() -> dict:
     """Return the create_engine() keyword arguments for the database connection pool."""
     database = settings()["database"]
     return {field: database[field] for field in POOL_FIELDS}

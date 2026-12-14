@@ -1,7 +1,7 @@
 """Select proxy and TLS settings for outbound HTTP clients."""
+
 import ipaddress
 import ssl
-
 from functools import lru_cache
 from urllib.parse import urlsplit
 

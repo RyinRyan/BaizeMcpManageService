@@ -1,7 +1,8 @@
 """Discover subscribed Baize tools and execute Dify requests using current credentials."""
+
 import asyncio
-from copy import deepcopy
 import json
+from copy import deepcopy
 from typing import Any
 
 from fastmcp.server.dependencies import get_context, get_http_request
@@ -10,11 +11,12 @@ from jsonschema import validate
 
 from src.config.settings import required
 from src.tool_definition.model import check_refs
-from src.utils.outbound import async_client
 
 from . import repository
 from .dify import consume
-from .identity import app_key as query_app_key, subscribed as query_subscribe_list
+from .identity import app_key as query_app_key
+from .identity import pools
+from .identity import subscribed as query_subscribe_list
 from .providers import RequestScopedProvider
 
 RESERVED = {"user", "authorization", "response_mode"}
@@ -31,12 +33,12 @@ class DifyTool(Tool):
 
     async def run(self, arguments: dict[str, Any]) -> ToolResult:
         user, app = identity()
-        if not user or not app or self.app_id not in await asyncio.to_thread(query_subscribe_list, user, app):
+        if not user or not app or self.app_id not in await query_subscribe_list(user, app):
             raise ValueError("application subscription required")
         if any(key.lower() in RESERVED for key in arguments):
             raise ValueError("reserved argument")
         validate(arguments, self.parameters)
-        key = await asyncio.to_thread(query_app_key, self.app_id, user, app)
+        key = await query_app_key(self.app_id, user, app)
         if not key:
             raise ValueError("application credential unavailable")
         url = required("mcp", "baizeagent", "url").rstrip("/") + self.upstream_path
@@ -46,9 +48,13 @@ class DifyTool(Tool):
             await ctx.report_progress(progress=1, total=1)
             await ctx.info(json.dumps([{"from": "dify"}, item], ensure_ascii=False))
 
-        async with async_client(url, timeout=60) as client:
-            async with client.stream("POST", url, headers={"Authorization": "Bearer " + key},
-                                     json={**arguments, "user": user, "response_mode": "streaming"}) as response:
+        async with pools().borrow("dify", url, 60) as client:
+            async with client.stream(
+                "POST",
+                url,
+                headers={"Authorization": "Bearer " + key},
+                json={**arguments, "user": user, "response_mode": "streaming"},
+            ) as response:
                 response.raise_for_status()
                 result = await consume(response.aiter_lines(), self.upstream_path == "/chat-messages", notify)
         return ToolResult(content=result)
@@ -68,7 +74,7 @@ class BaizeProvider(RequestScopedProvider):
         user, app = identity()
         if not user or not app:
             return []
-        ids = set(await asyncio.to_thread(query_subscribe_list, user, app))
+        ids = set(await query_subscribe_list(user, app))
         tools = {}
         for name, app_id, spec in await asyncio.to_thread(repository.baize_rows, ids, requested):
             if app_id not in ids:
@@ -84,7 +90,7 @@ class BaizeProvider(RequestScopedProvider):
                     ref = schema["$ref"]
                     if not ref.startswith(prefix):
                         raise ValueError("unsupported Dify body reference")
-                    schema = deepcopy(spec["components"]["schemas"][ref[len(prefix):]])
+                    schema = deepcopy(spec["components"]["schemas"][ref[len(prefix) :]])
                 for field in list(schema.get("properties", {})):
                     if field.lower() in RESERVED:
                         schema["properties"].pop(field)
@@ -93,6 +99,11 @@ class BaizeProvider(RequestScopedProvider):
                 check_refs(schema, schema)
                 if name in tools:
                     raise ValueError(f"duplicate Baize tool {name}")
-                tools[name] = DifyTool(name=name, description=op.get("description") or name,
-                                       parameters=schema, app_id=app_id, upstream_path=path)
+                tools[name] = DifyTool(
+                    name=name,
+                    description=op.get("description") or name,
+                    parameters=schema,
+                    app_id=app_id,
+                    upstream_path=path,
+                )
         return list(tools.values())

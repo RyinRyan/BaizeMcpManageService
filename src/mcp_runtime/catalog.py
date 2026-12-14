@@ -1,10 +1,15 @@
 """Share bounded compilation work per definition, never endpoint membership or credentials."""
+
 import asyncio
 import hashlib
 import json
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
+
+from src.utils.telemetry import CACHE, stage
+
+from .repository import MarketDefinition
 
 
 class Catalog:
@@ -17,7 +22,12 @@ class Catalog:
 
     async def _compile(self, key: bytes, row: tuple) -> Any:
         async with self._slots:
-            tool = await self.compile_tool(*row)
+            with stage("tool.compile"):
+                if isinstance(row, MarketDefinition):
+                    route = await asyncio.to_thread(json.loads, row.document)
+                    tool = await self.compile_tool(row.name, row.base_url, route, row.author)
+                else:
+                    tool = await self.compile_tool(*row)
             self.cache[key] = tool
             if len(self.cache) > self.limit:
                 self.cache.popitem(last=False)
@@ -29,12 +39,18 @@ class Catalog:
             task.exception()  # Observe failures even if every waiter disconnected.
 
     async def _resolve_one(self, row: tuple) -> Any:
-        key = hashlib.sha256(json.dumps(row, sort_keys=True).encode()).digest()
+        key = (
+            row.digest
+            if isinstance(row, MarketDefinition)
+            else hashlib.sha256(json.dumps(row, sort_keys=True).encode()).digest()
+        )
         if key in self.cache:
+            CACHE.labels("hit").inc()
             self.cache.move_to_end(key)
             return self.cache[key]
         # No suspension between lookup and publication on the application event loop.
         task = self._pending.get(key)
+        CACHE.labels("miss" if task is None else "shared").inc()
         if task is None:
             task = asyncio.create_task(self._compile(key, row))
             self._pending[key] = task
@@ -50,3 +66,10 @@ class Catalog:
             seen.add(row[0])
             tools.append(await self._resolve_one(row))
         return tools
+
+    async def close(self) -> None:
+        pending = list(self._pending.values())
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+        self.cache.clear()
