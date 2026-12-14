@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 """Request and response models for tool-to-server bindings."""
+
 from typing import Optional
 from uuid import UUID
 
@@ -16,15 +17,10 @@ class ToolReferenceBase(BaseModel):
 class ToolReferenceCreate(ToolReferenceBase):
     id: Optional[UUID] = None
 
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = {"from_attributes": True}
 
 
 class ToolReferenceResponse(ToolReferenceBase):
     id: UUID
 
-    model_config = {
-        "from_attributes": True
-    }
-
+    model_config = {"from_attributes": True}

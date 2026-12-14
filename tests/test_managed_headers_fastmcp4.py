@@ -4,8 +4,9 @@ from unittest.mock import patch
 
 import httpx2
 from fastmcp import Client, FastMCP
-from src.mcp_runtime.importer import compile_import
-from src.mcp_runtime.managed_headers import public_spec
+
+from src.tool_definition.importer import compile_import
+from src.tool_definition.managed_headers import public_spec
 
 
 def sample():
@@ -52,18 +53,18 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
         configuration = configuration_for_header()
         with patch("src.config.settings.database_url", return_value=configuration["database"]["url"]), \
                 patch("src.config.settings.pool_options", return_value={}):
-            from src.mcp_runtime.app import ManagedHeaderTool
+            from src.mcp_runtime.market_tool import MarketTool
         calls = []
         client = mock_client_factory(calls)
         public, references = public_spec(sample())
         async with client("https://example.com", 30) as temp:
             native, = await FastMCP.from_openapi(openapi_spec=public,
                     client=temp, mcp_names={"users": "users"}).list_tools()
-        tool = ManagedHeaderTool(name="users", description="test", parameters=native.parameters,
+        tool = MarketTool(name="users", description="test", parameters=native.parameters,
                                 base_url="https://example.com", upstream_path="/users", author="alice",
                                 spec=public, references=references)
-        with (patch("src.mcp_runtime.app.settings", return_value=configuration),
-              patch("src.mcp_runtime.app.upstream_client", side_effect=client)):
+        with (patch("src.mcp_runtime.market_tool.settings", return_value=configuration),
+              patch("src.mcp_runtime.market_tool.upstream_client", side_effect=client)):
             await tool.run({"q": "test"})
             self.assertEqual(calls[0].headers["x-hw-key"], "private")
             with self.assertRaises(Exception):
@@ -102,7 +103,7 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
         configuration = configuration_for_header()
         with patch("src.config.settings.database_url", return_value=configuration["database"]["url"]), \
                 patch("src.config.settings.pool_options", return_value={}):
-            from src.mcp_runtime.app import ManagedHeaderTool
+            from src.mcp_runtime.market_tool import MarketTool
         requests = []
 
         async def handler(request):
@@ -115,12 +116,12 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
         async with client("https://example.com", 30) as upstream:
             native, = await FastMCP.from_openapi(openapi_spec=public,
                     client=upstream, mcp_names={"users": "users"}).list_tools()
-        wrapper = ManagedHeaderTool(name="list-users", parameters=native.parameters, base_url="https://example.com",
+        wrapper = MarketTool(name="list-users", parameters=native.parameters, base_url="https://example.com",
                                     upstream_path="/users", author="alice", spec=public, references=references)
         server = FastMCP("test")
         server.add_tool(wrapper)
-        with (patch("src.mcp_runtime.app.settings", return_value=configuration),
-              patch("src.mcp_runtime.app.upstream_client", side_effect=client)):
+        with (patch("src.mcp_runtime.market_tool.settings", return_value=configuration),
+              patch("src.mcp_runtime.market_tool.upstream_client", side_effect=client)):
             async with Client(server) as mcp:
                 tools = await mcp.list_tools()
                 self.assertEqual(set(tools[0].input_schema["properties"]), {"q"})
@@ -133,7 +134,7 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
 
 class PublicNameTests(unittest.IsolatedAsyncioTestCase):
     async def test_distinct_public_names_route_to_distinct_paths(self):
-        from src.mcp_runtime.importer import compile_public_tool
+        from src.tool_definition.importer import compile_public_tool
 
         doc = sample()
         doc["paths"] = {

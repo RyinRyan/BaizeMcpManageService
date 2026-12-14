@@ -1,4 +1,5 @@
 """Install the management routers, the operation log, the global exception handlers and pagination on the host app."""
+
 from fastapi import HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi_pagination import add_pagination
@@ -7,11 +8,13 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from src.utils.operation_log import OperationLog
 
+from . import probes
 from .routers import api_marketplace, baize_agent, mcp_marketplace
 from .schemas import base_response as responses
 
 
-def install_management(app):
+def install_management(app) -> None:
+    app.include_router(probes.router)
     app.include_router(api_marketplace.router, prefix="/api_mkt")
     app.include_router(baize_agent.router, prefix="/bz_router")
     app.include_router(mcp_marketplace.router, prefix="/mcp_mkt")

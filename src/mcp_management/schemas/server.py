@@ -2,8 +2,9 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 """Request and response models for market servers."""
+
 from datetime import datetime
-from typing import Optional, List
+from typing import List, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -13,6 +14,7 @@ from src.mcp_management.schemas.tool import ToolResponse
 
 class ServerBase(BaseModel):
     """服务器基础模型"""
+
     name: str = Field(..., min_length=1, description="服务器名称")
     description: str = Field(..., min_length=1, description="服务器描述")
     endpoint: str = Field(..., min_length=1, description="服务器端点")
@@ -22,21 +24,16 @@ class ServerBase(BaseModel):
     pv: Optional[int] = Field(default=0, ge=0, description="页面浏览量")
     uv: Optional[int] = Field(default=0, ge=0, description="独立访客数")
 
-    model_config = {
-        "json_encoders": {
-            datetime: lambda v: v.isoformat() if v else None
-        }
-    }
+    model_config = {"json_encoders": {datetime: lambda v: v.isoformat() if v else None}}
 
 
 class ServerCreateRequest(ServerBase):
     """服务器创建请求模型"""
+
     id: Optional[UUID] = Field(None, description="服务器ID")
     tool_list: List[UUID] = Field(..., description="工具列表")
 
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = {"from_attributes": True}
 
 
 class ServerUpdateRequest(BaseModel):
@@ -50,15 +47,11 @@ class ServerResponse(ServerBase):
     id: UUID
     tools_count: Optional[int] = None
 
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = {"from_attributes": True}
 
 
 class ServerDetailsResponse(ServerBase):
     id: UUID
     tools: Optional[list[ToolResponse]] = None
 
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = {"from_attributes": True}

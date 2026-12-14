@@ -2,6 +2,19 @@
 
 以 CodeHub 的 br_xingyun_Rel 为源码对照。项目包含启动入口、管理路由、业务服务、数据库模型和查询、市场与白泽运行时。解压目录可独立安装；部署只启动一个 Python 进程。管理接口和 MCP 共用端口与已提交的数据库数据。
 
+## 开发与提交
+
+在激活的开发虚拟环境中，每个新克隆执行一次以下命令。已有自定义钩子时先保留并串联。
+
+    python -m pip install -r requirements-dev.txt
+    git config --local core.hooksPath .githooks
+
+普通提交和自动生成的合并提交都会对暂存区快照执行完整检查，失败时不生成提交。
+仅检查工作区架构规则可运行 `sh build_scripts/architecture.sh`。
+手工验证实际暂存内容运行 `sh .githooks/pre-commit`。
+Git 不会把本地钩子配置同步到其他克隆；本地钩子无法阻止显式跳过检查或直接经远端 API 写入。
+详细规则见[提交前架构检查](docs/design/architecture-gate.md)。
+
 ## 启动
 
 使用 Python 3.11 或 3.12（fastmcp 4.2.6 及其依赖要求 Python >=3.11）以及已同步 requirements.txt 中各版本的包源。在项目根目录执行：
@@ -117,10 +130,10 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 - AGENTS.md、docs/design、docs/verify：开发规范、验证规范，以及需求设计文档与验证文档的归档；改动前先读 AGENTS.md。
 - src/mcp_management：管理 API、请求/响应模型、事务内写入。
 - src/database：与原表对应的 SQLAlchemy 模型及 mapper。
-- src/mcp_runtime/importer.py、model.py：OpenAPI 编译与旧记录还原。
+- src/tool_definition/importer.py、model.py：OpenAPI 编译与旧记录还原。
 - src/mcp_runtime/repository.py、catalog.py、access.py：读取有效绑定、缓存编译结果、调用前校验。
 - src/mcp_runtime/providers.py、upstream.py：请求作用域 Provider 基类（启动期不枚举、失败记录完整堆栈），工具上游客户端（回环地址不走代理）。
-- src/mcp_runtime/baize_schema.py、identity.py、dify.py：白泽工具定义、订阅与凭据、SSE 终态处理。
+- src/tool_definition/baize_schema.py、src/mcp_runtime/identity.py、dify.py：白泽工具定义、订阅与凭据、SSE 终态处理。
 
 ## 验证
 
@@ -176,3 +189,24 @@ mcp:
 在 Nacos 中配置 `textwise.url` 为 Textwise 服务根地址。配置在重启后生效。工具与服务响应通过原字段 `author` 返回作者展示名。缺少配置或人员查询失败时返回原始工号。每个 worker 在内存中最多保存 4096 个工号对应的姓名，成功结果有效期为 24 小时。
 
 市场列表等待本页全部作者完成查询。超过 8 个未命中缓存的作者会分批查询；单个请求超时仅影响对应作者。
+
+### 工具绑定和升级检查
+
+服务创建和更新拒绝重复工具 ID（400）。更新时用 `tool_list: []` 清空绑定，空更新或显式 null 返回 422。
+非法排序返回 422。市场和白泽工具的名称分别在各自表内唯一。现有数据库升级前请核对
+[索引与约束评审清单](docs/design/runtime-integrity.md)，服务不会自动修改已有表。
+
+## 本服务内的资源管理与观测
+
+同一部署单元内完成升级。AM、Dify、Textwise、网关和 Nacos 无需修改接口、请求参数或配置。
+服务本身需安装更新后的依赖。Linux x86_64 与 Python 3.12 可执行
+`python -m pip install -r requirements.txt -c requirements.lock` 使用验证版本。其他平台按 requirements.txt 安装。
+本地质量检查先安装 requirements-dev.txt，再运行 `sh build_scripts/verify.sh`。
+
+新增运维端点沿用 server.context_path。GET /health/live 表示进程存活；
+GET /health/ready 检查生命周期及数据库，等待最多两秒，失败返回 503；GET /metrics 返回 Prometheus 文本。
+这些路径不出现在业务 OpenAPI 中。无需搭建采集平台即可使用，指标没有用户名、工具名或请求路径标签。
+响应附加 X-Request-ID 和 X-Trace-ID。DEBUG 级别可查询本地跨度，默认不外发链路数据。
+Uvicorn 连接保活 30 秒。市场调用预算 30 秒，AM 单次查询 10 秒，Dify 流式调用预算 60 秒。
+使用统计按尝试次数异步批写，正常关停排空，异常退出、持续过载或写入失败可能丢失，关注 usage_events_dropped_total。
+ADS 审计仍独立写 operation.log。详见[运行时设计](docs/design/runtime-hardening.md)与[验证记录](docs/verify/runtime-hardening.md)。

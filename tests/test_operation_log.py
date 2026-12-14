@@ -11,7 +11,7 @@ from starlette.routing import Mount
 from src.mcp_management.schemas.base_response import http_exception_handler
 from src.utils.operation_log import OperationLog
 
-# Importing the management routers creates the database engine, which reads settings().
+# Isolated settings for management tests.
 SETTINGS = {
     "server": {"host": "127.0.0.1", "port": 8000, "log_level": "INFO"},
     "database": {"url": "postgresql+psycopg://user:password@127.0.0.1:1/none",
@@ -30,12 +30,12 @@ def build_app():
     @app.delete("/bz_router/tool/{app_id}")
     def remove_tool(app_id: str):
         with patch("src.config.settings.settings", return_value=SETTINGS):
-            from src.mcp_management.services.baizeagents_service import BaizeagentsService
+            from src.mcp_management.services.baizeagents_service import BaizeAgentService
         db = Mock()
         db.query.return_value.filter_by.return_value.delete.return_value = 1
         if app_id == "rollback":
             db.commit.side_effect = RuntimeError("private database error")
-        BaizeagentsService(db).remove_tool(app_id)
+        BaizeAgentService(db).remove_tool(app_id)
         return {}
 
     @app.post("/api_mkt/tool", status_code=201)
@@ -136,6 +136,8 @@ class OperationLogTests(unittest.IsolatedAsyncioTestCase):
         with patch("src.config.settings.settings", return_value=SETTINGS):
             from src.mcp_management.host import install_management
             install_management(app)
+        from src.database.conn import get_db
+        app.dependency_overrides[get_db] = lambda: None
         self.assertIn(OperationLog, [middleware.cls for middleware in app.user_middleware])
         async def check_router():
             transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)

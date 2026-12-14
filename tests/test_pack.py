@@ -4,8 +4,8 @@ import hashlib
 import io
 import os
 import shutil
-import sys
 import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile

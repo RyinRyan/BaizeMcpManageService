@@ -2,9 +2,10 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 """Request and response models for market tools and the shared duplicate-name message."""
+
 import uuid
 from datetime import datetime
-from typing import Optional, Dict, Any
+from typing import Any, Dict, Optional
 
 from pydantic import BaseModel
 
@@ -31,13 +32,8 @@ class ToolBase(BaseModel):
 
 class ToolCreate(ToolBase):
     route: dict
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = {"from_attributes": True}
 
 
 class ToolResponse(ToolBase):
-    model_config = {
-        "from_attributes": True
-    }
-
+    model_config = {"from_attributes": True}

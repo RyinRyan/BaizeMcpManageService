@@ -1,4 +1,5 @@
 """Provider base class for MCP components that depend on the handling HTTP request."""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -7,6 +8,7 @@ from typing import TYPE_CHECKING
 from fastmcp.server.providers import Provider
 
 from src.utils.common_logger import logger
+from src.utils.telemetry import stage
 
 if TYPE_CHECKING:
     from fastmcp.tools import Tool
@@ -31,14 +33,16 @@ class RequestScopedProvider(Provider):
 
     async def list_tools(self) -> Sequence[Tool]:
         try:
-            return await super().list_tools()
+            with stage("provider.list"):
+                return await super().list_tools()
         except Exception:
             logger.exception("{}: listing tools failed", type(self).__name__)
             raise
 
     async def get_tool(self, name: str, version: VersionSpec | None = None) -> Tool | None:
         try:
-            return await super().get_tool(name, version)
+            with stage("provider.resolve"):
+                return await super().get_tool(name, version)
         except Exception:
             logger.exception("{}: looking up tool {} failed", type(self).__name__, name)
             raise

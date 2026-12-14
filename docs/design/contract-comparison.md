@@ -160,3 +160,12 @@ MCP 挂载点也一致：
 - `tests/test_core.py`：新增 `test_legacy_route`，覆盖旧 `route` 的 parameter、request_body、responses 转换。
 
 市场工具与服务响应在原字段 author 中返回展示值，覆盖列表、详情、服务关联工具及创建更新回显。数据库中的原始 author 用于身份匹配与筛选。按完整工号去重后请求 Textwise GET /v1/library/user-info，查询参数 user_id。每个 worker 共享 4096 项 LRU 姓名缓存，TTL 从成功查询起算 24 小时，进程重启后重新填充。进程最多并发查询 8 人，所有去重工号查询完成后返回，排队时间不计入单次 HTTP 超时。人员服务故障时返回原始工号，不缓存失败。
+
+## 2026-12-13 增量
+相对 eec6277，方法、路径与成功响应不变。创建或更新重复绑定返回 400，空更新及显式 null 返回 422，
+空列表仍清空绑定。非法排序返回 422，数据库异常不再归类为 OpenAPI 格式错误。
+新建库新增三项唯一约束和两项查询索引，详见 [增量设计](runtime-integrity.md)。
+
+## 运行时内聚重构
+业务 OpenAPI 与 eec6277 一致。白泽注销允许原有无用户头调用。新增运维检查、指标和响应追踪头。
+HTTP 客户端证书策略无变更。详见 [运行时设计](runtime-hardening.md)。

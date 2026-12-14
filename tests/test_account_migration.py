@@ -2,14 +2,16 @@
 import unittest
 from datetime import datetime, timedelta
 from unittest.mock import MagicMock, patch
+
 import httpx
 from apscheduler.triggers.cron import CronTrigger
 from loguru import logger
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from src.account_migration import COLUMNS, migrate, migrate_if_available, start_scheduler
+from src.database.mapper.account_mapper import COLUMNS
 from src.database.table import baize_table, mcp_crud
+from src.jobs.account_migration import migrate, migrate_if_available, start_scheduler
 from src.utils.constants import TZ_UTC_8
 from src.utils.time_util import date_format
 
@@ -41,7 +43,7 @@ class MigrationTests(unittest.TestCase):
     def test_competing_instance_skips_scan(self):
         conn = MagicMock()
         conn.scalar.return_value = False
-        with patch("src.account_migration.migrate") as work:
+        with patch("src.jobs.account_migration.migrate") as work:
             self.assertIsNone(migrate_if_available(conn, "unused"))
             work.assert_not_called()
         self.assertEqual(conn.scalar.call_count, 1)
@@ -50,7 +52,7 @@ class MigrationTests(unittest.TestCase):
         conn = MagicMock()
         conn.invalidated = False
         conn.scalar.side_effect = [True, True]
-        with patch("src.account_migration.migrate", side_effect=ValueError("lookup failed")):
+        with patch("src.jobs.account_migration.migrate", side_effect=ValueError("lookup failed")):
             with self.assertRaisesRegex(ValueError, "lookup failed"):
                 migrate_if_available(conn, "unused")
         self.assertIn("pg_advisory_unlock", str(conn.scalar.call_args.args[0]))
@@ -60,7 +62,7 @@ class MigrationTests(unittest.TestCase):
         conn = MagicMock()
         conn.invalidated = False
         conn.scalar.side_effect = [True, RuntimeError("disconnect")]
-        with patch("src.account_migration.migrate", return_value=5):
+        with patch("src.jobs.account_migration.migrate", return_value=5):
             with self.assertRaisesRegex(RuntimeError, "disconnect"):
                 migrate_if_available(conn, "unused")
         conn.invalidate.assert_called_once()

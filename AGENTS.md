@@ -20,6 +20,8 @@
 | `src/mcp_management/` | 管理 API：`routers/` → `services/`（`@transactional`）→ `schemas/`（请求/响应模型、全局异常处理） |
 | `src/database/` | `table/` SQLAlchemy 模型、`mapper/` 查询与写入、`conn.py` 引擎与会话、`init_test_db.py` 显式建表 |
 | `src/mcp_runtime/` | 市场 MCP（`/market/mcp/<endpoint>`）与白泽 MCP（`/baize/mcp`）：绑定读取、编译缓存、调用前校验、Dify 流处理；`providers.py` 请求作用域 Provider 基类，`upstream.py` 工具上游客户端 |
+| `src/tool_definition/` | 管理和运行时共享的 OpenAPI 编译、工具定义转换及历史格式兼容 |
+| `src/jobs/` | 工号迁移调度、分布式锁和上游查询，数据库分页与更新见 account_mapper.py |
 | `src/utils/` | `common_logger.py`（loguru）、`decorators.py`（事务）、`constants.py`（`TZ_UTC_8`）、`time_util.py` |
 | `tests/` | unittest 用例；`tests/integration/` 为针对运行中服务的验收脚本 |
 | `docs/design/` | 需求与设计文档 |
@@ -80,11 +82,11 @@
 1. 复用六张表：t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage。正常启动不自动建表；建表只走 `python -m src.database.init_test_db`，且只针对空测试库。
 2. 模型变更必须同步 `init_test_db.py` 所用 metadata、`tests/test_database_roundtrip.py` 与设计文档；生产库 DDL 需单独评审。
 3. 驱动为 psycopg3（`postgresql+psycopg`）；连接串密码写明文，代码自动转义，不要预先 URL 编码。
-4. `t_mcp_tool.route` 与 `t_mcp_baize_tool.tool_openapi` 是 JSON 列：新写入的 route 用 `format: openapi-v1` 的单 operation 文档，旧格式由 `src/mcp_runtime/model.py` 的 `spec_for` 兼读；不要引入第三种格式。
+4. `t_mcp_tool.route` 与 `t_mcp_baize_tool.tool_openapi` 是 JSON 列：新写入的 route 用 `format: openapi-v1` 的单 operation 文档，旧格式由 `src/tool_definition/model.py` 的 `spec_for` 兼读；不要引入第三种格式。
 
 ### 工号切换
 
-所有涉及工号的新增功能都必须对接现有工号切换定时任务（`src/account_migration.py`）。复用已有工号字段时，确认该字段已纳入迁移范围；新增存储工号的表或字段时，在同一变更中将其纳入任务，并覆盖资源归属、业务关联及历史记录中实际使用的工号。仅查询或展示工号的功能应使用迁移后的工号。
+所有涉及工号的新增功能都必须对接现有工号切换定时任务（`src/jobs/account_migration.py`）。复用已有工号字段时，确认该字段已纳入迁移范围；新增存储工号的表或字段时，在同一变更中将其纳入任务，并覆盖资源归属、业务关联及历史记录中实际使用的工号。仅查询或展示工号的功能应使用迁移后的工号。
 
 回归测试须覆盖新增功能的换号场景，验证旧工号迁移后可通过新工号查询或使用原有数据；新增持久化字段还须验证任务重复执行时已迁移记录不再更新。
 
@@ -105,8 +107,8 @@
 3. 时间统一用 `src/utils/constants.py` 的 `TZ_UTC_8` 与 `time_util.date_format`，不要各处手写时区。
 4. 新依赖必须写入 `requirements.txt`（与现有风格一致的上限/下限），能从企业包源安装；带 C 扩展的依赖必须在部署主机平台有预编译 wheel，否则在验证记录中说明编译前提。不要引入 Docker、容器编排等部署方式。
 5. 不要引入新的配置源、日志框架、Web 框架或 ORM。
-6. import 只写在模块顶部，禁止在函数内部 import。生产代码（`main.py`、`pack.py`、`src/`）确实无法上提的例外登记在 `tests/test_code_style.py` 的 `FUNCTION_LEVEL_IMPORTS` 并写明原因，该名单只减不增。
-7. 以上两条由 `tests/test_code_style.py` 静态检查：生产代码不得出现函数内 import，`main.py`、`pack.py`、`src/`、`tests/` 下每个 `.py` 文件必须有模块 docstring。
+6. import 只写在模块顶部，禁止在函数内部 import。生产代码（`main.py`、`pack.py`、`src/`）确实无法上提的例外登记在 `tests/architecture/test_code_style.py` 的 `FUNCTION_LEVEL_IMPORTS` 并写明原因，该名单只减不增。
+7. 以上两条由 `tests/architecture/test_code_style.py` 静态检查：生产代码不得出现函数内 import，`main.py`、`pack.py`、`src/`、`tests/` 下每个 `.py` 文件必须有模块 docstring。
 
 ### CodeCheck 提交前自检（MR !12）
 
@@ -114,6 +116,13 @@
 
 - **G.CTL.03** 单个 `if`、`elif` 或 `while` 条件最多包含 3 个布尔子表达式。按判断项计数，换行不会减少判断项。超过上限时，拆分前置校验或合并同类判断。例如，校验日志目录时，先确认路径是字符串，再用 `any(char in value for char in "{}")` 统一检查左右花括号，保留短路求值顺序。
 - **G.FMT.02** 每行最多 120 个字符，包含缩进、注释、模块文档字符串和正则表达式。优先精简过长的模块说明。断言过长时先将参数分行，正则仍过长时在括号内用相邻原始字符串分段，避免引入额外空格或改变匹配语义。
+
+### 提交前强制架构检查
+
+1. 每个新克隆安装 requirements-dev.txt，设置仓库本地 Git hooksPath 为 .githooks。已有自定义钩子时先保留并串联，避免覆盖。
+2. 所有提交（含仅文档变更）必须对暂存区执行 .githooks/pre-commit。它调用 build_scripts/verify.sh，先执行 build_scripts/architecture.sh，再执行依赖检查、编译和全量回归。不得用 --no-verify 或跳过检查的提交方式。
+3. 架构规则位于 tests/architecture/。新增规范须附可执行用例。检查失败时修复源代码、重新暂存再提交，禁止删除断言、放宽规则或增加白名单绕过。
+4. 手工检查工作区用 sh build_scripts/architecture.sh。检查暂存区用 sh .githooks/pre-commit。工作区检查不能替代暂存区检查。
 
 ### Git
 
@@ -126,7 +135,7 @@
 ### 每次改动必做
 
 1. 语法：`python -m compileall -q main.py pack.py src tests` 无输出。
-2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py` 和 `tests/test_operation_log.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`，打包对应 `tests/test_pack.py`，import 位置与模块 docstring 对应 `tests/test_code_style.py`。
+2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py` 和 `tests/test_operation_log.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`，打包对应 `tests/test_pack.py`，import 位置与模块 docstring 对应 `tests/architecture/test_code_style.py`。
 3. 冒烟：能连到数据库与 Nacos 时执行 `python main.py`，访问 `{server.context_path}/docs` 返回 200，`server.log_dir` 下的运行日志文件中 uvicorn 与业务日志都是 `时间 +08:00 | 级别 | 来源:函数:行号 - 消息` 格式。
 4. 文档：README 的配置表、入口与行为表与实际一致；非平凡改动在 `docs/` 归档设计与验证记录（见下文）。
 

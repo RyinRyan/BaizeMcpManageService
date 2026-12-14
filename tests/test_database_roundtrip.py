@@ -1,15 +1,16 @@
 """Unified HTTP -> PostgreSQL -> MCP smoke test for the database in config.yaml."""
 import asyncio
+import socket
+import time
+import unittest
 from collections.abc import Mapping
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import socket
 from threading import Thread
-import time
-import unittest
 from uuid import uuid4
 
 from src.config.settings import database_url, load_config, settings
+from src.utils.constants import HTTP_KEEP_ALIVE_SECONDS
 
 
 def roundtrip_ready():
@@ -36,7 +37,7 @@ def live_service(app):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         host, port = sock.getsockname()
-        server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning", timeout_keep_alive=HTTP_KEEP_ALIVE_SECONDS))
         worker = Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         worker.start()
         try:
@@ -75,15 +76,59 @@ class DatabaseRoundtrip(unittest.TestCase):
                 await client.call_tool(name, {})
             else:
                 self.assertNotIn(name, names)
-                from fastmcp.exceptions import ToolError
-                from fastmcp.exceptions import McpError
+                from fastmcp.exceptions import McpError, ToolError
                 with self.assertRaises((ToolError, McpError)):
                     await client.call_tool(name, {})
 
+    def test_migration_cursor_crosses_commit(self):
+        from sqlalchemy import insert
+
+        from src.database.conn import get_engine
+        from src.database.mapper.account_mapper import account_pages
+        from src.database.table.baize_table import Base as BaizeBase
+        from src.database.table.mcp_crud import Base as MarketBase
+        from src.database.table.mcp_crud import McpMarketUsage
+        engine = get_engine()
+        MarketBase.metadata.create_all(engine)
+        BaizeBase.metadata.create_all(engine)
+        prefix = uuid4().hex
+        with engine.begin() as conn:
+            conn.execute(insert(McpMarketUsage), [dict(user_id=prefix + str(n), type="tool") for n in range(1002)])
+        try:
+            with engine.connect() as conn:
+                found = set()
+                for page in account_pages(conn):
+                    self.assertFalse(conn.in_transaction())
+                    self.assertLessEqual(len(page), 1000)
+                    found.update(item for item in page if item.startswith(prefix))
+                self.assertEqual(len(found), 1002)
+        finally:
+            with engine.begin() as conn:
+                table = McpMarketUsage.__table__
+                conn.execute(table.delete().where(table.c.user_id.startswith(prefix)))
+
+    def test_named_unique_constraints(self):
+        from sqlalchemy import inspect
+
+        from src.database.conn import get_engine
+        from src.database.table.baize_table import Base as BaizeBase
+        from src.database.table.mcp_crud import Base as MarketBase
+
+        engine = get_engine()
+        MarketBase.metadata.create_all(engine)
+        BaizeBase.metadata.create_all(engine)
+        inspector = inspect(engine)
+        for table, name in [("t_mcp_tool", "uq_market_tool_name"),
+                            ("t_mcp_tool_reference", "uq_market_binding"),
+                            ("t_mcp_baize_tool", "uq_baize_tool_name")]:
+            self.assertIn(name, {item["name"] for item in inspector.get_unique_constraints(table)})
+
     def test_publish_bind_discover_revoke(self):
         import httpx
+
+        from src.database.conn import get_engine
         from src.mcp_runtime.app import create_app
-        from src.database.conn import engine
+        engine = get_engine()
         from src.database.table.baize_table import Base as BaizeBase
         from src.database.table.mcp_crud import Base as MarketBase
 

@@ -6,10 +6,9 @@ from unittest.mock import patch
 
 import anyio
 from fastapi import HTTPException
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
-
 
 LOCAL_SETTINGS = {
     "server": {"host": "127.0.0.1", "port": 8000, "log_level": "INFO"},
@@ -50,7 +49,7 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
         self.db = sessionmaker(bind=engine)()
 
         from src.mcp_management.services import tool_service
-        from src.mcp_runtime.importer import ImportedTool
+        from src.tool_definition.importer import ImportedTool
 
         async def compile_import(spec):
             return [ImportedTool(SimpleNamespace(name=op["operationId"], description="List orders"),
@@ -85,6 +84,23 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
         from src.mcp_management.services.tool_service import ToolService
         service = ToolService(self.db)
         return self.in_worker_thread(service.update_tools_from_spec, tool_id, spec, user)
+
+    def test_batch_import_uses_one_lookup_and_preserves_ids(self):
+        spec = specification("first")
+        for n in range(20):
+            spec["paths"].update(specification(f"read{n}", f"/orders/{n}")["paths"])
+        queries = []
+
+        def observe(conn, cursor, statement, params, context, many):
+            if statement.startswith("SELECT"):
+                queries.append(statement)
+
+        event.listen(self.db.get_bind(), "before_cursor_execute", observe)
+        first = self.import_tools(spec)
+        again = self.import_tools(spec)
+        self.assertEqual(len(queries), 2)
+        self.assertEqual(len(first), 21)
+        self.assertEqual([item.id for item in first], [item.id for item in again])
 
     def test_import_rejects_name_already_used_by_another_address(self):
         self.import_tools(specification("listOrders"))
@@ -124,6 +140,7 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
     async def test_http_response_carries_duplicate_name_message(self):
         import httpx
         from fastapi import FastAPI
+
         from src.database.conn import get_db
         from src.mcp_management.host import install_management
 
@@ -144,14 +161,16 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
             registered = await client.post("/bz_router/tool", json=baize, headers=headers)
             duplicate = await client.post("/bz_router/tool", json=baize, headers=headers)
         self.assertEqual((first.status_code, registered.status_code), (201, 200))
-        self.assertEqual(again.json(), {"code": 400, "message": "MCP工具名称“listOrders”已存在，请更换名称后重试", "data": None})
+        self.assertEqual(again.json(),
+                         {"code": 400, "message": "MCP工具名称“listOrders”已存在，请更换名称后重试", "data": None})
         self.assertEqual(duplicate.json(),
-                             {"code": 409, "message": "[duplicate name] MCP工具名称“chat”已存在，请更换名称后重试", "data": None})
+                         {"code": 409, "data": None,
+                          "message": "[duplicate name] MCP工具名称“chat”已存在，请更换名称后重试"})
 
     def test_baize_registration_rejects_name_already_registered(self):
         from src.database.table.baize_table import BaizeTool
-        from src.mcp_management.services.baizeagents_service import BaizeagentsService
-        service = BaizeagentsService(self.db)
+        from src.mcp_management.services.baizeagents_service import BaizeAgentService
+        service = BaizeAgentService(self.db)
         self.assertEqual(service.add_tool(baize_request("chat"), "alice"), ["chat"])
         with self.assertDuplicateName(409, "chat", prefix="[duplicate name] "):
             service.add_tool(baize_request("chat", app_id="app-2"), "alice")

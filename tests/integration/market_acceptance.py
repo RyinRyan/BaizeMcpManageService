@@ -1,9 +1,9 @@
 """Run against an already started Baize test service on the same host."""
 import argparse
 import asyncio
+import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
-import unittest
 from uuid import uuid4
 
 import httpx
@@ -95,9 +95,13 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(self.api("GET", tool, 200)["path"], path)
         self.verify_page(tools, [tid])
         payload = dict(name=self.name, description=self.name, endpoint=path, tool_list=[tid])
+        self.api("POST", servers, 400, json={**payload, "tool_list": [tid, tid]})
         created = self.api("POST", servers, 201, json=payload)
         sid = created["id"]
         server = servers + "/" + sid
+        self.api("PUT", server, 422, json={})
+        self.api("PUT", server, 422, json={"tool_list": None})
+        self.api("PUT", server, 400, json={"tool_list": [tid, tid]})
         self.addCleanup(self.cleanup_resource, server)
         self.assertEqual(created["tools_count"], 1)
         self.verify_page(servers, [sid])
@@ -133,6 +137,8 @@ class Acceptance(unittest.TestCase):
         self.verify_page(tools, [])
 
     def test_invalid_requests(self):
+        self.api("GET", "/api_mkt/tool?sort_by=unknown", 422)
+        self.api("GET", "/api_mkt/servers?sort_order=unknown", 422)
         self.api("POST", "/api_mkt/tool", 422, json={"openapi": "2.0"})
         self.api("GET", "/api_mkt/tool/not-a-uuid", 422)
         self.api("POST", "/api_mkt/servers", 400, json=dict(
@@ -151,12 +157,17 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(result, [name])
         duplicate = self.rest.post(collection, json=payload)
         self.assertEqual((duplicate.status_code, duplicate.json()["code"], duplicate.json()["message"]),
-                         (409, 409, f"[duplicate name] MCP工具名称“{name}”已存在，请更换名称后重试"), duplicate.text[:800])
+                         (409, 409, f"[duplicate name] MCP工具名称“{name}”已存在，请更换名称后重试"),
+                         duplicate.text[:800])
 
         async def anonymous_catalog():
             async with mcp_client(BASE + "/baize/mcp") as client:
                 return [tool.name for tool in await client.list_tools()]
         self.assertEqual(asyncio.run(anonymous_catalog()), [])
+        # AM may unregister without a user header.
+        response = httpx.delete(BASE + path, trust_env=False)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.api("POST", collection, 200, json=payload), [name])
         self.api("DELETE", path, 200)
         self.api("DELETE", path, 404)
 

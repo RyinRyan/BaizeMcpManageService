@@ -1,7 +1,7 @@
 """Check that all original decorated REST operations are installed by the single host."""
 import ast
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 BASE = Path(__file__).resolve().parents[1]
 
@@ -11,14 +11,20 @@ class ManagementContractTests(unittest.TestCase):
         import asyncio
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
+
         import httpx
+
         from src.config.settings import load_settings
 
         config = {"server": {"context_path": "/platform/catalog"},
                   "nacos": {"server_addresses": "unused", "data_id": "test"}}
-        remote = "database: {url: 'postgresql+psycopg://localhost/test'}\nmcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}"
+        remote = ("database: {url: 'postgresql+psycopg://localhost/test'}\n"
+                  "mcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}")
         snapshot = load_settings(config, lambda *args: remote)
-        with patch("src.config.settings.database_url", return_value=snapshot["database"]["url"]), patch("src.config.settings.pool_options", return_value={}):
+        with (
+            patch("src.config.settings.database_url", return_value=snapshot["database"]["url"]),
+            patch("src.config.settings.pool_options", return_value={}),
+        ):
             from src.mcp_runtime.app import create_app
         with patch("src.mcp_runtime.app.settings", return_value=snapshot):
             app = create_app()
@@ -35,14 +41,18 @@ class ManagementContractTests(unittest.TestCase):
 
         with TemporaryDirectory() as directory:
             app.error_directory = Path(directory)
-            asyncio.run(check())
+            from sqlalchemy import create_engine
+            with patch("src.database.conn.get_engine", return_value=create_engine("sqlite://")):
+                asyncio.run(check())
 
     def test_author_directory_reaches_management_routes_after_startup(self):
         import asyncio
         from types import SimpleNamespace
         from unittest.mock import patch
+
         import httpx
         from fastapi import Request
+
         from src.config.settings import load_settings
 
         config = {"server": {"context_path": "/platform/catalog"},
@@ -50,7 +60,10 @@ class ManagementContractTests(unittest.TestCase):
         remote = ("database: {url: 'postgresql+psycopg://localhost/test'}\n"
                   "mcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}\ntextwise: {url: 'https://directory.example'}")
         snapshot = load_settings(config, lambda *args: remote)
-        with patch("src.config.settings.database_url", return_value=snapshot["database"]["url"]), patch("src.config.settings.pool_options", return_value={}):
+        with (
+            patch("src.config.settings.database_url", return_value=snapshot["database"]["url"]),
+            patch("src.config.settings.pool_options", return_value={}),
+        ):
             from src.mcp_runtime.app import create_app, install_management
         from src.mcp_management.services.author_display import display_response
 
@@ -68,7 +81,7 @@ class ManagementContractTests(unittest.TestCase):
 
         with patch("src.mcp_runtime.app.settings", return_value=snapshot), \
                 patch("src.mcp_runtime.app.install_management", side_effect=management), \
-                patch("src.mcp_runtime.app.async_client", side_effect=textwise):
+                patch("src.mcp_runtime.app.textwise_client", side_effect=textwise):
             app = create_app()
 
             @roots[0].get("/author-probe")
@@ -138,7 +151,9 @@ class ManagementContractTests(unittest.TestCase):
         import asyncio
         from types import SimpleNamespace
         from unittest.mock import patch
+
         import httpx
+
         from src.mcp_management.services.author_display import AuthorDirectory
 
         calls = []
@@ -180,7 +195,9 @@ class ManagementContractTests(unittest.TestCase):
     def test_market_author_page_waits_for_queued_lookups(self):
         import asyncio
         from types import SimpleNamespace
+
         import httpx
+
         from src.mcp_management.services.author_display import AuthorDirectory
 
         async def respond(request):

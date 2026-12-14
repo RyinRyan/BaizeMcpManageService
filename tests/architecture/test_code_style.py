@@ -1,18 +1,15 @@
 """Code style guards: production modules import only at module level and every Python file opens with a docstring."""
-import ast
-from pathlib import Path
-import unittest
 
-BASE = Path(__file__).resolve().parents[1]
+import ast
+import unittest
+from pathlib import Path
+
+BASE = Path(__file__).resolve().parents[2]
 PRODUCTION = [BASE / "main.py", BASE / "pack.py", *sorted((BASE / "src").rglob("*.py"))]
 TRACKED = [*PRODUCTION, *sorted((BASE / "tests").rglob("*.py"))]
 
 # Function-level imports that production code still needs, each with its reason. Only remove entries.
-# run_migration: src.database.conn creates the engine while it is imported, which loads the
-# configuration; account_migration is imported before the engine has to exist.
-FUNCTION_LEVEL_IMPORTS = {
-    ("src/account_migration.py", "run_migration", "src.database.conn"),
-}
+FUNCTION_LEVEL_IMPORTS = set()
 
 
 def function_level_imports(path):
@@ -47,8 +44,11 @@ class CodeStyleTests(unittest.TestCase):
         self.assertEqual(FUNCTION_LEVEL_IMPORTS - present, set(), "remove allowlist entries that no longer match")
 
     def test_every_python_file_starts_with_a_docstring(self):
-        missing = [path.relative_to(BASE).as_posix() for path in TRACKED
-                   if not ast.get_docstring(ast.parse(path.read_text(encoding="utf-8")))]
+        missing = [
+            path.relative_to(BASE).as_posix()
+            for path in TRACKED
+            if not ast.get_docstring(ast.parse(path.read_text(encoding="utf-8")))
+        ]
         self.assertEqual(missing, [], "files without a module docstring")
 
 

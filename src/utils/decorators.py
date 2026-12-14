@@ -1,8 +1,10 @@
 """Transactional decorator for service methods: commit on success, roll back on any exception."""
+
+from collections.abc import Callable
 from functools import wraps
 
 
-def transactional(fn):
+def transactional(fn) -> Callable:
     @wraps(fn)
     def run(self, *args, **kwargs):
         try:
@@ -12,4 +14,5 @@ def transactional(fn):
         except Exception:
             self.db.rollback()
             raise
+
     return run
