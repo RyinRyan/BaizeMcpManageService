@@ -21,7 +21,7 @@ from src.utils.common_logger import logger
 from src.utils.constants import TZ_UTC_8
 from src.utils.decorators import transactional
 from src.utils.operation_log import set_operation_context
-from src.mcp_runtime.importer import compile_import, ImportedTool
+from src.tool_definition.importer import compile_import, ImportedTool
 from src.utils.time_util import date_format
 
 
@@ -55,9 +55,9 @@ class ToolService:
             set_operation_context("MCP工具", ids, "导入", f"导入{len(tools_create)}个MCP工具{suffix}：{names}")
             return [ToolResponse.model_validate(t) for t in tools_create]
 
-        except (ValueError, SQLAlchemyError) as e:
+        except ValueError as e:
             logger.error(f'Invalid OpenAPI file, {e}')
-            raise HTTPException(HttpStatusCode.VALIDATION_ERROR, detail=f'OpenApi文档格式不正确')
+            raise HTTPException(HttpStatusCode.VALIDATION_ERROR, detail='OpenApi文档格式不正确')
 
     @transactional
     def update_tools_from_spec(self, tool_id, openapi_spec, user_id):
@@ -128,7 +128,9 @@ class ToolService:
                 sort_order,
                 author
             )
-        except Exception as e:
+        except tool_mapper.InvalidSort as exc:
+            raise HTTPException(422, "Invalid sort") from exc
+        except SQLAlchemyError as e:
             logger.exception(f'Failed to get filtered tool: {e}')
             raise HTTPException(HttpStatusCode.SERVER_ERROR, detail='获取MCP工具失败')
 
@@ -141,7 +143,6 @@ class ToolService:
                 id=uuid4(),
                 name=tool.name,
                 description=tool.description or tool.name,
-                spec_id=uuid4(),
                 base_url=base_url,
                 path=route['path'],
                 method=route['method'],
@@ -155,33 +156,37 @@ class ToolService:
             tools_create.append(tool_create)
         return tools_create
 
-    def _update_or_insert_tools(self, tools: List[ToolCreate], user_id: str) -> List[str]:
-        tools_for_remove = []
-        for tool in tools:
+    def _update_or_insert_tools(self, tools: List[ToolCreate], user_id: str) -> None:
+        addresses = [(item.base_url, item.path, item.method) for item in tools]
+        candidates = tool_mapper.import_candidates(self.db, addresses, [item.name for item in tools])
+        by_address = {(item.base_url, item.path, item.method): item for item in candidates}
+        owners: dict[str, set[UUID]] = {}
+        for item in candidates:
+            owners.setdefault(item.name, set()).add(item.id)
+
+        for tool, address in zip(tools, addresses, strict=True):
+            old_tool = by_address.get(address)
+            if old_tool and user_id != old_tool.author:
+                raise HTTPException(403, f"MCP工具 {tool.name} 基础url和路径与他人MCP工具 {old_tool.name} 重复，请修改后重试；")
+            if (not old_tool or old_tool.name != tool.name) and owners.get(tool.name):
+                raise HTTPException(400, duplicate_tool_name_message(tool.name))
             try:
-                old_tool = tool_mapper.search_tool_by_url(self.db, tool)
                 if old_tool:
-
-                    if user_id != old_tool.author:
-                        raise HTTPException(
-                            status_code=403,
-                            detail=f"MCP工具 {tool.name} 基础url和路径与他人MCP工具 {old_tool.name} 重复，请修改后重试；"
-                        )
-
-                    if old_tool.name != tool.name:
-                        self._require_free_name(tool.name, old_tool.id)
-                        tools_for_remove.append(old_tool.name)
+                    owners[old_tool.name].discard(old_tool.id)
                     tool.id = old_tool.id
                     tool_mapper.update_tool(self.db, old_tool, tool)
                 else:
-                    self._require_free_name(tool.name)
-                    mcp_tool = McpTool(**tool.model_dump())
-                    tool_mapper.insert_tool(self.db, mcp_tool)
+                    created = McpTool(**tool.model_dump())
+                    tool_mapper.insert_tool(self.db, created)
+                    by_address[address] = created
+                owners.setdefault(tool.name, set()).add(tool.id)
             except IntegrityError as e:
-                logger.exception(f"Duplicate name found: {e}")
+                constraint = getattr(getattr(e.orig, "diag", None), "constraint_name", None)
+                if constraint == "uq_base_url_path_method":
+                    raise HTTPException(409, "工具地址冲突") from e
+                if constraint != "uq_market_tool_name":
+                    raise
                 raise HTTPException(status_code=400, detail=duplicate_tool_name_message(tool.name)) from e
-
-        return tools_for_remove
 
     def _require_free_name(self, name: str, tool_id: UUID | None = None, status_code: int = 400):
         """Reject ``name`` when a tool other than ``tool_id`` already uses it."""

@@ -8,11 +8,7 @@ PRODUCTION = [BASE / "main.py", BASE / "pack.py", *sorted((BASE / "src").rglob("
 TRACKED = [*PRODUCTION, *sorted((BASE / "tests").rglob("*.py"))]
 
 # Function-level imports that production code still needs, each with its reason. Only remove entries.
-# run_migration: src.database.conn creates the engine while it is imported, which loads the
-# configuration; account_migration is imported before the engine has to exist.
-FUNCTION_LEVEL_IMPORTS = {
-    ("src/account_migration.py", "run_migration", "src.database.conn"),
-}
+FUNCTION_LEVEL_IMPORTS = set()
 
 
 def function_level_imports(path):

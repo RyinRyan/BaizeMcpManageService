@@ -35,7 +35,9 @@ class ManagementContractTests(unittest.TestCase):
 
         with TemporaryDirectory() as directory:
             app.error_directory = Path(directory)
-            asyncio.run(check())
+            from sqlalchemy import create_engine
+            with patch("src.database.conn.get_engine", return_value=create_engine("sqlite://")):
+                asyncio.run(check())
 
     def test_author_directory_reaches_management_routes_after_startup(self):
         import asyncio
@@ -68,7 +70,7 @@ class ManagementContractTests(unittest.TestCase):
 
         with patch("src.mcp_runtime.app.settings", return_value=snapshot), \
                 patch("src.mcp_runtime.app.install_management", side_effect=management), \
-                patch("src.mcp_runtime.app.async_client", side_effect=textwise):
+                patch("src.mcp_runtime.app.textwise_client", side_effect=textwise):
             app = create_app()
 
             @roots[0].get("/author-probe")

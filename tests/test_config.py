@@ -208,9 +208,9 @@ mcp:
         remote["database"].update(pool_size=7, max_overflow=3, pool_timeout=1.5)
         with patch("src.config.settings.database_url", return_value=remote["database"]["url"]), \
                 patch("src.config.settings.settings", return_value=load(local_config(), remote)):
-            conn = importlib.reload(importlib.import_module("src.database.conn"))
-        conn.engine.dispose()
-        pool = conn.engine.pool
+            engine = importlib.import_module("src.database.conn").build_engine()
+        engine.dispose()
+        pool = engine.pool
         # SQLAlchemy 2.0 exposes no public getter for max_overflow.
         self.assertEqual((pool.size(), pool._max_overflow, pool.timeout()), (7, 3, 1.5))
 

@@ -117,10 +117,10 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 - AGENTS.md、docs/design、docs/verify：开发规范、验证规范，以及需求设计文档与验证文档的归档；改动前先读 AGENTS.md。
 - src/mcp_management：管理 API、请求/响应模型、事务内写入。
 - src/database：与原表对应的 SQLAlchemy 模型及 mapper。
-- src/mcp_runtime/importer.py、model.py：OpenAPI 编译与旧记录还原。
+- src/tool_definition/importer.py、model.py：OpenAPI 编译与旧记录还原。
 - src/mcp_runtime/repository.py、catalog.py、access.py：读取有效绑定、缓存编译结果、调用前校验。
 - src/mcp_runtime/providers.py、upstream.py：请求作用域 Provider 基类（启动期不枚举、失败记录完整堆栈），工具上游客户端（回环地址不走代理）。
-- src/mcp_runtime/baize_schema.py、identity.py、dify.py：白泽工具定义、订阅与凭据、SSE 终态处理。
+- src/tool_definition/baize_schema.py、src/mcp_runtime/identity.py、dify.py：白泽工具定义、订阅与凭据、SSE 终态处理。
 
 ## 验证
 
@@ -176,3 +176,9 @@ mcp:
 在 Nacos 中配置 `textwise.url` 为 Textwise 服务根地址。配置在重启后生效。工具与服务响应通过原字段 `author` 返回作者展示名。缺少配置或人员查询失败时返回原始工号。每个 worker 在内存中最多保存 4096 个工号对应的姓名，成功结果有效期为 24 小时。
 
 市场列表等待本页全部作者完成查询。超过 8 个未命中缓存的作者会分批查询；单个请求超时仅影响对应作者。
+
+### 工具绑定和升级检查
+
+服务创建和更新拒绝重复工具 ID（400）。更新时用 `tool_list: []` 清空绑定，空更新或显式 null 返回 422。
+非法排序返回 422。市场和白泽工具的名称分别在各自表内唯一。现有数据库升级前请核对
+[索引与约束评审清单](docs/design/runtime-integrity.md)，服务不会自动修改已有表。

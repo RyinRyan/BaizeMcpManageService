@@ -4,8 +4,8 @@ from unittest.mock import patch
 
 import httpx2
 from fastmcp import Client, FastMCP
-from src.mcp_runtime.importer import compile_import
-from src.mcp_runtime.managed_headers import public_spec
+from src.tool_definition.importer import compile_import
+from src.tool_definition.managed_headers import public_spec
 
 
 def sample():
@@ -133,7 +133,7 @@ class ManagedHeadersTests(unittest.IsolatedAsyncioTestCase):
 
 class PublicNameTests(unittest.IsolatedAsyncioTestCase):
     async def test_distinct_public_names_route_to_distinct_paths(self):
-        from src.mcp_runtime.importer import compile_public_tool
+        from src.tool_definition.importer import compile_public_tool
 
         doc = sample()
         doc["paths"] = {

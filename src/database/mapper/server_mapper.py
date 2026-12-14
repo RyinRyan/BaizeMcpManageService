@@ -2,7 +2,6 @@
 from sqlalchemy import select, func
 from fastapi_pagination.ext.sqlalchemy import paginate
 from src.database.table.mcp_crud import McpServer, McpToolReference
-from src.mcp_management.schemas.server import ServerResponse
 from .tool_mapper import filtered
 
 
@@ -31,13 +30,10 @@ def delete_server(db, server_id):
     db.query(McpServer).filter_by(id=server_id).delete(synchronize_session=False)
 
 
-def search_servers_with_pagination(db, filter, sort_by, sort_order, author):
+def search_servers_with_pagination(db, keyword, sort_by, sort_order, author, transform):
     count = select(func.count(McpToolReference.id)).where(McpToolReference.server_id == McpServer.id).scalar_subquery()
-    query = filtered(select(McpServer, count.label("tools_count")), McpServer, filter, sort_by, sort_order, author)
+    query = filtered(select(McpServer, count.label("tools_count")), McpServer, keyword, sort_by, sort_order, author)
 
-    def transform(rows):
-        return [ServerResponse.model_validate(server).model_copy(update={"tools_count": total})
-                for server, total in rows]
     return paginate(db, query, transformer=transform)
 
 

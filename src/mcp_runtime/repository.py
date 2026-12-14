@@ -1,19 +1,24 @@
-"""Read the current endpoint bindings and Baize tool definitions from the database on every request."""
+"""Read current tool bindings in short sessions and parse Baize JSON after releasing the connection."""
 import json
+from uuid import UUID
+
 from src.database.conn import get_db_context
-from src.database.mapper.server_mapper import search_server_by_endpoint
-from src.database.mapper.tool_mapper import get_tools_by_server
-from src.database.table.baize_table import BaizeTool
+from src.database.mapper import runtime_mapper
 
 
-def market_rows(endpoint):
+def endpoint_id(endpoint: str) -> UUID | None:
     with get_db_context() as db:
-        server = search_server_by_endpoint(db, endpoint)
-        if server is None:
-            return None
-        return [(tool.name, tool.base_url, tool.route, tool.author) for tool in get_tools_by_server(db, server.id)]
+        return runtime_mapper.endpoint_id(db, endpoint)
 
 
-def baize_rows():
+def market_rows(endpoint: str, server_id: UUID, name: str | None = None) -> list[tuple]:
     with get_db_context() as db:
-        return [(row.tool_name, row.app_id, json.loads(row.tool_openapi)) for row in db.query(BaizeTool)]
+        return runtime_mapper.market_definitions(db, endpoint, server_id, name)
+
+
+def baize_rows(ids: set[str], name: str | None = None) -> list[tuple[str, str, dict]]:
+    if not ids:
+        return []
+    with get_db_context() as db:
+        rows = runtime_mapper.subscribed_definitions(db, ids, name)
+    return [(tool, app, json.loads(spec)) for tool, app, spec in rows]

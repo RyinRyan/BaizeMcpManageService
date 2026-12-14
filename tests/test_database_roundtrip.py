@@ -80,10 +80,26 @@ class DatabaseRoundtrip(unittest.TestCase):
                 with self.assertRaises((ToolError, McpError)):
                     await client.call_tool(name, {})
 
+    def test_named_unique_constraints(self):
+        from sqlalchemy import inspect
+        from src.database.conn import get_engine
+        from src.database.table.baize_table import Base as BaizeBase
+        from src.database.table.mcp_crud import Base as MarketBase
+
+        engine = get_engine()
+        MarketBase.metadata.create_all(engine)
+        BaizeBase.metadata.create_all(engine)
+        inspector = inspect(engine)
+        for table, name in [("t_mcp_tool", "uq_market_tool_name"),
+                            ("t_mcp_tool_reference", "uq_market_binding"),
+                            ("t_mcp_baize_tool", "uq_baize_tool_name")]:
+            self.assertIn(name, {item["name"] for item in inspector.get_unique_constraints(table)})
+
     def test_publish_bind_discover_revoke(self):
         import httpx
         from src.mcp_runtime.app import create_app
-        from src.database.conn import engine
+        from src.database.conn import get_engine
+        engine = get_engine()
         from src.database.table.baize_table import Base as BaizeBase
         from src.database.table.mcp_crud import Base as MarketBase
 

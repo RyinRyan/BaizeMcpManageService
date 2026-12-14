@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from src.database.table.baize_table import BaizeTool
 from src.mcp_management.schemas.tool import duplicate_tool_name_message
-from src.mcp_runtime.baize_schema import make_spec
+from src.tool_definition.baize_schema import make_spec
 from src.utils.decorators import transactional
 from src.utils.operation_log import set_operation_context
 
@@ -30,6 +30,8 @@ class BaizeagentsService:
         try:
             self.db.flush()
         except IntegrityError as exc:
+            if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) == "uq_baize_tool_name":
+                raise HTTPException(409, f"[duplicate name] {duplicate_tool_name_message(name)}") from exc
             raise HTTPException(409, "Application or tool already registered") from exc
         return [name]
 

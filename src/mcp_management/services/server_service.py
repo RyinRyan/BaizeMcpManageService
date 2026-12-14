@@ -3,7 +3,6 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 """Business logic for market servers: creation, listing, details, update and deletion."""
 from datetime import datetime
-from typing import List
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -24,7 +23,6 @@ from src.utils.common_logger import logger
 from src.utils.constants import TZ_UTC_8
 from src.utils.decorators import transactional
 from src.utils.operation_log import set_operation_context
-from src.utils.time_util import date_format
 
 
 class ServerService:
@@ -46,7 +44,6 @@ class ServerService:
             server_create.author = user_id
             server_create.created_at = datetime.now(TZ_UTC_8).replace(tzinfo=None)
             server_create.updated_at = datetime.now(TZ_UTC_8).replace(tzinfo=None)
-            server_create.endpoint = server_create.endpoint
             mcp_server = server_mapper.create_server(db=self.db, server_create=server_create)
 
             tool_reference_create_list: list[ToolReferenceCreate] = []
@@ -70,7 +67,11 @@ class ServerService:
 
             return server_response
         except IntegrityError as e:
-            logger.error(f"Duplicate name found: {e}")
+            constraint = getattr(getattr(e.orig, "diag", None), "constraint_name", None)
+            if constraint == "uq_market_binding":
+                raise HTTPException(400, "不能重复绑定同一个MCP工具") from e
+            if constraint and constraint != "t_mcp_server_endpoint_key":
+                raise
             raise HTTPException(status_code=400, detail=f"端点{server_create.endpoint}与已有MCP服务重复，请修改后重试；")
         except (ValidationError, SQLAlchemyError) as e:
             logger.exception(f'Failed to create server: {e}.')
@@ -114,18 +115,26 @@ class ServerService:
             logger.exception(f'[ServerService] Failed to get server {e}')
             raise HTTPException(HttpStatusCode.SERVER_ERROR, detail='获取MCP服务失败')
 
+    @staticmethod
+    def _server_page(rows):
+        return [ServerResponse.model_validate(server).model_copy(update={"tools_count": total})
+                for server, total in rows]
+
     def filter_server(self, server_filter: str = None, sort_by: str = None, sort_order: str = "asc",
                       author: str = None) -> Page[ServerResponse]:
         set_operation_context("MCP服务", "servers", "查询", "查询MCP服务列表")
         try:
             return server_mapper.search_servers_with_pagination(
                 db=self.db,
-                filter=server_filter,
+                keyword=server_filter,
+                transform=self._server_page,
                 sort_by=sort_by,
                 sort_order=sort_order,
                 author=author
             )
-        except Exception as e:
+        except tool_mapper.InvalidSort as exc:
+            raise HTTPException(422, "Invalid sort") from exc
+        except SQLAlchemyError as e:
             logger.exception(f'[ServerService] Failed to get filtered servers: {e}')
             raise HTTPException(HttpStatusCode.SERVER_ERROR, detail='获取MCP服务失败')
 
@@ -153,28 +162,34 @@ class ServerService:
             response.tools_count = tools_count
             return response
         except IntegrityError as e:
-            logger.error(f"Duplicate name found: {e}")
+            constraint = getattr(getattr(e.orig, "diag", None), "constraint_name", None)
+            if constraint == "uq_market_binding":
+                raise HTTPException(400, "不能重复绑定同一个MCP工具") from e
+            if constraint and constraint != "t_mcp_server_endpoint_key":
+                raise
             raise HTTPException(status_code=400, detail=f"端点{server_update.endpoint}与已有MCP服务重复，请修改后重试；")
         except (ValidationError, SQLAlchemyError) as e:
             logger.exception(f'Fail to update server {server_id}: {e}')
             raise HTTPException(HttpStatusCode.SERVER_ERROR, detail=f'更新MCP服务失败')
 
-    def _validate_tools(self, tool_list: List[UUID]):
-        invalid_tool_ids = []
-        for tool_id in tool_list:
-            if not tool_mapper.search_tool_by_id(id=tool_id, db=self.db):
-                invalid_tool_ids.append(tool_id)
+    def _validate_tools(self, tool_list: list[UUID]) -> None:
+        if tool_list is None:
+            raise HTTPException(422, "工具列表不能为 null")
+        ids = set(tool_list)
+        if len(ids) != len(tool_list):
+            raise HTTPException(400, "不能重复绑定同一个MCP工具")
+        if ids and ids != tool_mapper.existing_ids(self.db, ids):
+            raise HTTPException(400, "包含无效MCP工具ID")
 
-        if invalid_tool_ids:
-            logger.warning(f'Invalid tool IDs: {invalid_tool_ids}')
-            raise HTTPException(status_code=400, detail=f"包含无效MCP工具ID")
-
-    def _prepare_update_data(self, server_update):
-        update_data = server_update.model_dump(exclude_unset=True)
-        update_data['updated_at'] = datetime.now(TZ_UTC_8).replace(tzinfo=None)
-        if not update_data:
-            raise HTTPException(HttpStatusCode.VALIDATION_ERROR, detail='MCP服务更新信息为空，请修改后重试')
-        return update_data
+    @staticmethod
+    def _prepare_update_data(server_update: ServerUpdateRequest) -> dict:
+        changes = server_update.model_dump(exclude_unset=True)
+        if not changes:
+            raise HTTPException(HttpStatusCode.VALIDATION_ERROR, detail="MCP服务更新信息为空，请修改后重试")
+        if any(changes[key] is None for key in changes):
+            raise HTTPException(422, "更新字段不能为 null")
+        changes["updated_at"] = datetime.now(TZ_UTC_8).replace(tzinfo=None)
+        return changes
 
     def _get_server(self, server_id: UUID) -> McpServer:
         mcp_server = server_mapper.get_server(db=self.db, server_id=server_id)

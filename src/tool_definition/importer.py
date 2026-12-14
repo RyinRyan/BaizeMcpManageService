@@ -7,7 +7,7 @@ from fastmcp import FastMCP
 
 from .model import check_refs
 from .managed_headers import public_spec
-from .upstream import upstream_client
+from src.utils.outbound import upstream_client
 
 METHODS = {"get", "put", "post", "delete", "patch", "head", "options", "trace"}
 

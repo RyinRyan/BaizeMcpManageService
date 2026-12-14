@@ -20,6 +20,7 @@
 | `src/mcp_management/` | 管理 API：`routers/` → `services/`（`@transactional`）→ `schemas/`（请求/响应模型、全局异常处理） |
 | `src/database/` | `table/` SQLAlchemy 模型、`mapper/` 查询与写入、`conn.py` 引擎与会话、`init_test_db.py` 显式建表 |
 | `src/mcp_runtime/` | 市场 MCP（`/market/mcp/<endpoint>`）与白泽 MCP（`/baize/mcp`）：绑定读取、编译缓存、调用前校验、Dify 流处理；`providers.py` 请求作用域 Provider 基类，`upstream.py` 工具上游客户端 |
+| `src/tool_definition/` | 管理和运行时共享的 OpenAPI 编译、工具定义转换及历史格式兼容 |
 | `src/utils/` | `common_logger.py`（loguru）、`decorators.py`（事务）、`constants.py`（`TZ_UTC_8`）、`time_util.py` |
 | `tests/` | unittest 用例；`tests/integration/` 为针对运行中服务的验收脚本 |
 | `docs/design/` | 需求与设计文档 |
@@ -80,7 +81,7 @@
 1. 复用六张表：t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage。正常启动不自动建表；建表只走 `python -m src.database.init_test_db`，且只针对空测试库。
 2. 模型变更必须同步 `init_test_db.py` 所用 metadata、`tests/test_database_roundtrip.py` 与设计文档；生产库 DDL 需单独评审。
 3. 驱动为 psycopg3（`postgresql+psycopg`）；连接串密码写明文，代码自动转义，不要预先 URL 编码。
-4. `t_mcp_tool.route` 与 `t_mcp_baize_tool.tool_openapi` 是 JSON 列：新写入的 route 用 `format: openapi-v1` 的单 operation 文档，旧格式由 `src/mcp_runtime/model.py` 的 `spec_for` 兼读；不要引入第三种格式。
+4. `t_mcp_tool.route` 与 `t_mcp_baize_tool.tool_openapi` 是 JSON 列：新写入的 route 用 `format: openapi-v1` 的单 operation 文档，旧格式由 `src/tool_definition/model.py` 的 `spec_for` 兼读；不要引入第三种格式。
 
 ### 工号切换
 

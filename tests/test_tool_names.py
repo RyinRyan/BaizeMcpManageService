@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import anyio
 from fastapi import HTTPException
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -50,7 +50,7 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
         self.db = sessionmaker(bind=engine)()
 
         from src.mcp_management.services import tool_service
-        from src.mcp_runtime.importer import ImportedTool
+        from src.tool_definition.importer import ImportedTool
 
         async def compile_import(spec):
             return [ImportedTool(SimpleNamespace(name=op["operationId"], description="List orders"),
@@ -85,6 +85,23 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
         from src.mcp_management.services.tool_service import ToolService
         service = ToolService(self.db)
         return self.in_worker_thread(service.update_tools_from_spec, tool_id, spec, user)
+
+    def test_batch_import_uses_one_lookup_and_preserves_ids(self):
+        spec = specification("first")
+        for n in range(20):
+            spec["paths"].update(specification(f"read{n}", f"/orders/{n}")["paths"])
+        queries = []
+
+        def observe(conn, cursor, statement, params, context, many):
+            if statement.startswith("SELECT"):
+                queries.append(statement)
+
+        event.listen(self.db.get_bind(), "before_cursor_execute", observe)
+        first = self.import_tools(spec)
+        again = self.import_tools(spec)
+        self.assertEqual(len(queries), 2)
+        self.assertEqual(len(first), 21)
+        self.assertEqual([item.id for item in first], [item.id for item in again])
 
     def test_import_rejects_name_already_used_by_another_address(self):
         self.import_tools(specification("listOrders"))

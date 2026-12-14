@@ -1,4 +1,5 @@
 """Scheduled migration of resource authors and historical usage identities."""
+from src.database.conn import get_engine
 from src.utils.outbound import sync_client
 from sqlalchemy import case, select, text, union, update
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -59,10 +60,8 @@ def migrate(conn, client, url):
     return updated
 
 
-def run_migration(url):
-    from src.database.conn import engine
-
-    with engine.connect() as conn:
+def run_migration(url: str) -> int | None:
+    with get_engine().connect() as conn:
         return migrate_if_available(conn, url)
 
 

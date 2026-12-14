@@ -1,7 +1,7 @@
 """SQLAlchemy models of the Baize tables t_mcp_baize_tool and t_mcp_baize_usage."""
 import uuid
 
-from sqlalchemy import Column, Text, UUID, String, DateTime, func, Integer
+from sqlalchemy import Column, Text, UUID, String, DateTime, func, Integer, UniqueConstraint
 from sqlalchemy.orm import declarative_base
 
 Base = declarative_base()
@@ -13,7 +13,8 @@ class BaizeTool(Base):
     agent_name = Column(Text, nullable=False)
     tool_name = Column(Text, nullable=False)
     tool_openapi = Column(Text, nullable=False)
-    app_id = Column(Text, nullable=False)
+    app_id = Column(Text, nullable=False, index=True)
+    __table_args__ = (UniqueConstraint("tool_name", name="uq_baize_tool_name"),)
     author = Column(String(30), nullable=False)
     created_at = Column(DateTime, default=func.now(), nullable=False)
     pv = Column(Integer, nullable=False, default=0)

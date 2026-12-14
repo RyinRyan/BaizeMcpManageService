@@ -4,7 +4,7 @@ import unittest
 
 from src.mcp_runtime.catalog import Catalog
 from src.mcp_runtime.dify import consume
-from src.mcp_runtime.model import spec_for
+from src.tool_definition.model import spec_for
 from src.utils.outbound import is_loopback, outbound_options
 
 

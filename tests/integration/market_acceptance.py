@@ -95,9 +95,13 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(self.api("GET", tool, 200)["path"], path)
         self.verify_page(tools, [tid])
         payload = dict(name=self.name, description=self.name, endpoint=path, tool_list=[tid])
+        self.api("POST", servers, 400, json={**payload, "tool_list": [tid, tid]})
         created = self.api("POST", servers, 201, json=payload)
         sid = created["id"]
         server = servers + "/" + sid
+        self.api("PUT", server, 422, json={})
+        self.api("PUT", server, 422, json={"tool_list": None})
+        self.api("PUT", server, 400, json={"tool_list": [tid, tid]})
         self.addCleanup(self.cleanup_resource, server)
         self.assertEqual(created["tools_count"], 1)
         self.verify_page(servers, [sid])
@@ -133,6 +137,8 @@ class Acceptance(unittest.TestCase):
         self.verify_page(tools, [])
 
     def test_invalid_requests(self):
+        self.api("GET", "/api_mkt/tool?sort_by=unknown", 422)
+        self.api("GET", "/api_mkt/servers?sort_order=unknown", 422)
         self.api("POST", "/api_mkt/tool", 422, json={"openapi": "2.0"})
         self.api("GET", "/api_mkt/tool/not-a-uuid", 422)
         self.api("POST", "/api_mkt/servers", 400, json=dict(

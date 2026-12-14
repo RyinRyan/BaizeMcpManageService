@@ -27,6 +27,7 @@ class McpTool(Base):
     uv = Column(Integer, nullable=False, default=0)
 
     __table_args__ = (
+        UniqueConstraint("name", name="uq_market_tool_name"),
         UniqueConstraint("base_url", "path", "method", name="uq_base_url_path_method"),
     )
 
@@ -60,5 +61,6 @@ class McpToolReference(Base):
     __tablename__ = "t_mcp_tool_reference"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    tool_id = Column(UUID(as_uuid=True))
+    tool_id = Column(UUID(as_uuid=True), index=True)
+    __table_args__ = (UniqueConstraint("server_id", "tool_id", name="uq_market_binding"),)
     server_id = Column(UUID(as_uuid=True))

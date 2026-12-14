@@ -1,8 +1,8 @@
 """OpenAPI splitting, Baize schema generation, the catalog cache and the direct-call binding check."""
 import unittest
 from types import SimpleNamespace
-from src.mcp_runtime.importer import operations
-from src.mcp_runtime.baize_schema import make_spec
+from src.tool_definition.importer import operations
+from src.tool_definition.baize_schema import make_spec
 from src.mcp_runtime.catalog import Catalog
 
 

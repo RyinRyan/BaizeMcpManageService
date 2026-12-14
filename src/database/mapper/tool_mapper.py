@@ -1,16 +1,29 @@
 """SQL queries and writes for market tools, including filtered and paginated listings."""
-from sqlalchemy import select, or_
-from fastapi import HTTPException
+from uuid import UUID
+
+from sqlalchemy import select, or_, tuple_
+from sqlalchemy.orm import Session
 from fastapi_pagination.ext.sqlalchemy import paginate
 from src.database.table.mcp_crud import McpTool, McpToolReference
+
+
+class InvalidSort(ValueError):
+    """Unknown sort field or direction."""
 
 
 def search_tool_by_id(id, db):
     return db.get(McpTool, id)
 
 
-def search_tool_by_url(db, tool):
-    return db.query(McpTool).filter_by(base_url=tool.base_url, path=tool.path, method=tool.method).one_or_none()
+def import_candidates(db: Session, addresses: list[tuple], names: list[str]) -> list[McpTool]:
+    """Read only matching rows, chunking composite keys to bound SQL parameter counts."""
+    found = {}
+    address = tuple_(McpTool.base_url, McpTool.path, McpTool.method)
+    for start in range(0, len(addresses), 200):
+        scope = slice(start, start + 200)
+        stmt = select(McpTool).where(or_(address.in_(addresses[scope]), McpTool.name.in_(names[scope])))
+        found.update((tool.id, tool) for tool in db.scalars(stmt))
+    return list(found.values())
 
 
 def search_other_tool_by_name(db, name, exclude_id=None):
@@ -53,10 +66,14 @@ def filtered(query, model, keyword, sort_by, sort_order, author):
     if author:
         query = query.where(model.author == author)
     if sort_by not in model.__table__.columns or sort_order not in {"asc", "desc"}:
-        raise HTTPException(422, "Invalid sort")
+        raise InvalidSort("Invalid sort")
     column = model.__table__.columns[sort_by]
     return query.order_by(column.desc() if sort_order == "desc" else column.asc(), model.id)
 
 
 def search_tools_with_pagination(db, tool_filter, sort_by, sort_order, author):
     return paginate(db, filtered(select(McpTool), McpTool, tool_filter, sort_by, sort_order, author))
+
+
+def existing_ids(db: Session, tool_ids: set[UUID]) -> set[UUID]:
+    return set(db.scalars(select(McpTool.id).where(McpTool.id.in_(tool_ids))))
