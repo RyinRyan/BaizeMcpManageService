@@ -161,9 +161,11 @@ class ToolNameTests(unittest.IsolatedAsyncioTestCase):
             registered = await client.post("/bz_router/tool", json=baize, headers=headers)
             duplicate = await client.post("/bz_router/tool", json=baize, headers=headers)
         self.assertEqual((first.status_code, registered.status_code), (201, 200))
-        self.assertEqual(again.json(), {"code": 400, "message": "MCP工具名称“listOrders”已存在，请更换名称后重试", "data": None})
+        self.assertEqual(again.json(),
+                         {"code": 400, "message": "MCP工具名称“listOrders”已存在，请更换名称后重试", "data": None})
         self.assertEqual(duplicate.json(),
-                             {"code": 409, "message": "[duplicate name] MCP工具名称“chat”已存在，请更换名称后重试", "data": None})
+                         {"code": 409, "data": None,
+                          "message": "[duplicate name] MCP工具名称“chat”已存在，请更换名称后重试"})
 
     def test_baize_registration_rejects_name_already_registered(self):
         from src.database.table.baize_table import BaizeTool

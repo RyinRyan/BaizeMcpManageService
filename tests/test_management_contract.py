@@ -18,9 +18,13 @@ class ManagementContractTests(unittest.TestCase):
 
         config = {"server": {"context_path": "/platform/catalog"},
                   "nacos": {"server_addresses": "unused", "data_id": "test"}}
-        remote = "database: {url: 'postgresql+psycopg://localhost/test'}\nmcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}"
+        remote = ("database: {url: 'postgresql+psycopg://localhost/test'}\n"
+                  "mcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}")
         snapshot = load_settings(config, lambda *args: remote)
-        with patch("src.config.settings.database_url", return_value=snapshot["database"]["url"]), patch("src.config.settings.pool_options", return_value={}):
+        with (
+            patch("src.config.settings.database_url", return_value=snapshot["database"]["url"]),
+            patch("src.config.settings.pool_options", return_value={}),
+        ):
             from src.mcp_runtime.app import create_app
         with patch("src.mcp_runtime.app.settings", return_value=snapshot):
             app = create_app()
@@ -56,7 +60,10 @@ class ManagementContractTests(unittest.TestCase):
         remote = ("database: {url: 'postgresql+psycopg://localhost/test'}\n"
                   "mcp: {baizeagent: {url: u, subscribed: s, apiKey: k}}\ntextwise: {url: 'https://directory.example'}")
         snapshot = load_settings(config, lambda *args: remote)
-        with patch("src.config.settings.database_url", return_value=snapshot["database"]["url"]), patch("src.config.settings.pool_options", return_value={}):
+        with (
+            patch("src.config.settings.database_url", return_value=snapshot["database"]["url"]),
+            patch("src.config.settings.pool_options", return_value={}),
+        ):
             from src.mcp_runtime.app import create_app, install_management
         from src.mcp_management.services.author_display import display_response
 

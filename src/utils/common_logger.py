@@ -40,7 +40,7 @@ OPERATION_FORMAT = "{time:YYYY-MM-DD HH:mm:ss,SSS} [{thread.name}] WARN {message
 class InterceptHandler(logging.Handler):
     """Forward standard logging records to loguru, keeping the real caller and the logger name."""
 
-    def emit(self, record):
+    def emit(self, record: logging.LogRecord) -> None:
         try:
             level = logger.level(record.levelname).name
         except ValueError:

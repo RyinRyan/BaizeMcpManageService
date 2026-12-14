@@ -318,7 +318,8 @@ class LiveHttpTests(unittest.TestCase):
         def upstream_client(base, timeout):
             return httpx2.AsyncClient(base_url=base, transport=httpx2.MockTransport(upstream))
 
-        secrets = {"server": LOCAL_SETTINGS["server"], "mcp": {"tool_secrets": {"hw.key": {"value": "private", "allowed_authors": ["alice"],
+        secrets = {"server": LOCAL_SETTINGS["server"], "mcp": {"tool_secrets": {"hw.key": {"value": "private",
+                            "allowed_authors": ["alice"],
                             "allowed_targets": [origin + "/users"]}}}}
         with patch.object(repository, "endpoint_id", lambda ep: ep if ep in self.bindings else None), \
                 patch.object(repository, "market_rows", lambda ep, sid, name=None: self.bindings.get(ep)), \
@@ -328,7 +329,8 @@ class LiveHttpTests(unittest.TestCase):
                 patch.object(app_module, "settings", return_value=secrets), \
                 live_service(app_module.create_app()) as base:
             async def exercise():
-                async with mcp_client(base + LOCAL_SETTINGS["server"]["context_path"] + "/market/mcp/managed") as client:
+                url = base + LOCAL_SETTINGS["server"]["context_path"] + "/market/mcp/managed"
+                async with mcp_client(url) as client:
                     tools = await client.list_tools()
                     self.assertEqual(set(tools[0].input_schema["properties"]), {"q"})
                     await client.call_tool(name, {"q": "hello"})

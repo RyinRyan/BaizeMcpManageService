@@ -1,9 +1,7 @@
 """Verify isolation, compatibility, bounded queues and local observability."""
 
-import ast
 import asyncio
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 import httpx
@@ -171,23 +169,6 @@ class DefinitionTests(unittest.TestCase):
         self.assertEqual(set(route["document"]["components"]["schemas"]), {"A", "B"})
         op["discriminator"] = {"propertyName": "kind"}
         self.assertEqual(next(operations(spec))[1]["document"]["components"], spec["components"])
-
-    def test_dependency_direction(self):
-        rules = {
-            "database": ("src.mcp_management", "src.mcp_runtime", "fastapi.", "fastmcp"),
-            "tool_definition": ("src.mcp_runtime", "src.mcp_management"),
-            "mcp_management": ("src.mcp_runtime",),
-        }
-        for directory, forbidden in rules.items():
-            for path in (Path(__file__).parents[1] / "src" / directory).rglob("*.py"):
-                for node in ast.walk(ast.parse(path.read_text(encoding="utf8"))):
-                    names = []
-                    if isinstance(node, ast.ImportFrom):
-                        names.append(node.module or "")
-                    if isinstance(node, ast.Import):
-                        names.extend(item.name for item in node.names)
-                    self.assertFalse(any((name + ".").startswith(forbidden) for name in names), str(path))
-
 
 class InvocationTests(unittest.IsolatedAsyncioTestCase):
     async def test_dify_streams_use_fresh_keys_for_each_user(self):

@@ -107,8 +107,8 @@
 3. 时间统一用 `src/utils/constants.py` 的 `TZ_UTC_8` 与 `time_util.date_format`，不要各处手写时区。
 4. 新依赖必须写入 `requirements.txt`（与现有风格一致的上限/下限），能从企业包源安装；带 C 扩展的依赖必须在部署主机平台有预编译 wheel，否则在验证记录中说明编译前提。不要引入 Docker、容器编排等部署方式。
 5. 不要引入新的配置源、日志框架、Web 框架或 ORM。
-6. import 只写在模块顶部，禁止在函数内部 import。生产代码（`main.py`、`pack.py`、`src/`）确实无法上提的例外登记在 `tests/test_code_style.py` 的 `FUNCTION_LEVEL_IMPORTS` 并写明原因，该名单只减不增。
-7. 以上两条由 `tests/test_code_style.py` 静态检查：生产代码不得出现函数内 import，`main.py`、`pack.py`、`src/`、`tests/` 下每个 `.py` 文件必须有模块 docstring。
+6. import 只写在模块顶部，禁止在函数内部 import。生产代码（`main.py`、`pack.py`、`src/`）确实无法上提的例外登记在 `tests/architecture/test_code_style.py` 的 `FUNCTION_LEVEL_IMPORTS` 并写明原因，该名单只减不增。
+7. 以上两条由 `tests/architecture/test_code_style.py` 静态检查：生产代码不得出现函数内 import，`main.py`、`pack.py`、`src/`、`tests/` 下每个 `.py` 文件必须有模块 docstring。
 
 ### CodeCheck 提交前自检（MR !12）
 
@@ -116,6 +116,13 @@
 
 - **G.CTL.03** 单个 `if`、`elif` 或 `while` 条件最多包含 3 个布尔子表达式。按判断项计数，换行不会减少判断项。超过上限时，拆分前置校验或合并同类判断。例如，校验日志目录时，先确认路径是字符串，再用 `any(char in value for char in "{}")` 统一检查左右花括号，保留短路求值顺序。
 - **G.FMT.02** 每行最多 120 个字符，包含缩进、注释、模块文档字符串和正则表达式。优先精简过长的模块说明。断言过长时先将参数分行，正则仍过长时在括号内用相邻原始字符串分段，避免引入额外空格或改变匹配语义。
+
+### 提交前强制架构检查
+
+1. 每个新克隆安装 requirements-dev.txt，设置仓库本地 Git hooksPath 为 .githooks。已有自定义钩子时先保留并串联，避免覆盖。
+2. 所有提交（含仅文档变更）必须对暂存区执行 .githooks/pre-commit。它调用 build_scripts/verify.sh，先执行 build_scripts/architecture.sh，再执行依赖检查、编译和全量回归。不得用 --no-verify 或跳过检查的提交方式。
+3. 架构规则位于 tests/architecture/。新增规范须附可执行用例。检查失败时修复源代码、重新暂存再提交，禁止删除断言、放宽规则或增加白名单绕过。
+4. 手工检查工作区用 sh build_scripts/architecture.sh。检查暂存区用 sh .githooks/pre-commit。工作区检查不能替代暂存区检查。
 
 ### Git
 
@@ -128,7 +135,7 @@
 ### 每次改动必做
 
 1. 语法：`python -m compileall -q main.py pack.py src tests` 无输出。
-2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py` 和 `tests/test_operation_log.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`，打包对应 `tests/test_pack.py`，import 位置与模块 docstring 对应 `tests/test_code_style.py`。
+2. 单元测试：`python -m unittest discover -s tests -v` 全部通过。新增或修改的逻辑必须带测试：配置项对应 `tests/test_config.py`，日志对应 `tests/test_logging.py` 和 `tests/test_operation_log.py`，运行时对应 `tests/test_core.py`、`tests/test_publication.py`，路由清单对应 `tests/test_management_contract.py`，打包对应 `tests/test_pack.py`，import 位置与模块 docstring 对应 `tests/architecture/test_code_style.py`。
 3. 冒烟：能连到数据库与 Nacos 时执行 `python main.py`，访问 `{server.context_path}/docs` 返回 200，`server.log_dir` 下的运行日志文件中 uvicorn 与业务日志都是 `时间 +08:00 | 级别 | 来源:函数:行号 - 消息` 格式。
 4. 文档：README 的配置表、入口与行为表与实际一致；非平凡改动在 `docs/` 归档设计与验证记录（见下文）。
 

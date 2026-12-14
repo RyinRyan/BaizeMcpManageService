@@ -1,9 +1,10 @@
 """Code style guards: production modules import only at module level and every Python file opens with a docstring."""
+
 import ast
 import unittest
 from pathlib import Path
 
-BASE = Path(__file__).resolve().parents[1]
+BASE = Path(__file__).resolve().parents[2]
 PRODUCTION = [BASE / "main.py", BASE / "pack.py", *sorted((BASE / "src").rglob("*.py"))]
 TRACKED = [*PRODUCTION, *sorted((BASE / "tests").rglob("*.py"))]
 
@@ -43,8 +44,11 @@ class CodeStyleTests(unittest.TestCase):
         self.assertEqual(FUNCTION_LEVEL_IMPORTS - present, set(), "remove allowlist entries that no longer match")
 
     def test_every_python_file_starts_with_a_docstring(self):
-        missing = [path.relative_to(BASE).as_posix() for path in TRACKED
-                   if not ast.get_docstring(ast.parse(path.read_text(encoding="utf-8")))]
+        missing = [
+            path.relative_to(BASE).as_posix()
+            for path in TRACKED
+            if not ast.get_docstring(ast.parse(path.read_text(encoding="utf-8")))
+        ]
         self.assertEqual(missing, [], "files without a module docstring")
 
 

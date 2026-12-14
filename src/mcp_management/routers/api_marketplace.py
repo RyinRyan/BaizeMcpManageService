@@ -114,7 +114,7 @@ def list_tools(
     author: str | SkipJsonSchema[None] = None,
     x_user_id: str = Header(...),
     tool_service: ToolService = Depends(get_service(ToolService)),
-):
+) -> BaseResponse[Page[ToolResponse]]:
     page_result = tool_service.filter_tools(tool_filter=filter, sort_by=sort_by, sort_order=sort_order, author=author)
     tool_service.db.close()
     return BaseResponse(data=display_response(request, page_result, page_result.items))

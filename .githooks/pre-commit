@@ -1,0 +1,16 @@
+#!/bin/sh
+# Verify exactly the index selected by Git, including partial commits.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+snapshot=$(mktemp -d)
+trap 'rm -rf "$snapshot"' EXIT
+trap 'exit 1' HUP INT TERM
+git checkout-index --all --prefix="$snapshot/"
+# Never let subprocesses (including packaging tests) address the caller's index.
+unset $(git rev-parse --local-env-vars)
+unset PYTHONPATH
+cd "$snapshot"
+echo "Checking the staged snapshot..."
+test -f tests/architecture/test_boundaries.py
+test -f tests/architecture/test_code_style.py
+sh build_scripts/verify.sh

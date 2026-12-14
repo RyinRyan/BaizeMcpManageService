@@ -8,7 +8,7 @@ from time import monotonic
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import QueuePool
+from sqlalchemy.pool import PoolProxiedConnection, QueuePool
 
 from src.config.settings import database_url, pool_options
 from src.utils.telemetry import DB_ACTIVE, DB_QUERY, DB_TIMEOUT, DB_WAIT, stage
@@ -18,7 +18,7 @@ _engine: Engine | None = None
 
 
 class TimedPool(QueuePool):
-    def connect(self):
+    def connect(self) -> PoolProxiedConnection:
         with DB_WAIT.time(), stage("db.checkout"):
             return super().connect()
 

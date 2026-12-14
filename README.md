@@ -2,6 +2,19 @@
 
 以 CodeHub 的 br_xingyun_Rel 为源码对照。项目包含启动入口、管理路由、业务服务、数据库模型和查询、市场与白泽运行时。解压目录可独立安装；部署只启动一个 Python 进程。管理接口和 MCP 共用端口与已提交的数据库数据。
 
+## 开发与提交
+
+在激活的开发虚拟环境中，每个新克隆执行一次以下命令。已有自定义钩子时先保留并串联。
+
+    python -m pip install -r requirements-dev.txt
+    git config --local core.hooksPath .githooks
+
+普通提交和自动生成的合并提交都会对暂存区快照执行完整检查，失败时不生成提交。
+仅检查工作区架构规则可运行 `sh build_scripts/architecture.sh`。
+手工验证实际暂存内容运行 `sh .githooks/pre-commit`。
+Git 不会把本地钩子配置同步到其他克隆；本地钩子无法阻止显式跳过检查或直接经远端 API 写入。
+详细规则见[提交前架构检查](docs/design/architecture-gate.md)。
+
 ## 启动
 
 使用 Python 3.11 或 3.12（fastmcp 4.2.6 及其依赖要求 Python >=3.11）以及已同步 requirements.txt 中各版本的包源。在项目根目录执行：
