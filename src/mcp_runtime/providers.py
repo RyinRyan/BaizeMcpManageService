@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from fastmcp.server.providers import Provider
 
 from src.utils.common_logger import logger
-from src.utils.telemetry import stage
 
 if TYPE_CHECKING:
     from fastmcp.tools import Tool
@@ -33,16 +32,14 @@ class RequestScopedProvider(Provider):
 
     async def list_tools(self) -> Sequence[Tool]:
         try:
-            with stage("provider.list"):
-                return await super().list_tools()
+            return await super().list_tools()
         except Exception:
             logger.exception("{}: listing tools failed", type(self).__name__)
             raise
 
     async def get_tool(self, name: str, version: VersionSpec | None = None) -> Tool | None:
         try:
-            with stage("provider.resolve"):
-                return await super().get_tool(name, version)
+            return await super().get_tool(name, version)
         except Exception:
             logger.exception("{}: looking up tool {} failed", type(self).__name__, name)
             raise

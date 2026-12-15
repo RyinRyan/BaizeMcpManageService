@@ -23,7 +23,6 @@ from src.mcp_runtime.native import invoke_native
 from src.mcp_runtime.usage import UsageEvent, UsageWriter
 from src.tool_definition.importer import compile_public_tool, operations
 from src.utils.request_diagnostics import RequestDiagnostics
-from src.utils.telemetry import REGISTRY
 
 
 def specification():
@@ -123,18 +122,17 @@ class RuntimeIsolation(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(db.query(McpMarketUsage).count(), 12)
             self.assertEqual(db.query(BaizeServerUsage).count(), 11)
 
-    async def test_usage_overload_and_failed_flush_are_counted(self):
-        def lost(reason):
-            return REGISTRY.get_sample_value("usage_events_dropped_total", {"reason": reason}) or 0
-
-        before = [lost(key) for key in ("full", "database")]
-        with patch("src.mcp_runtime.usage.record_usage", side_effect=RuntimeError):
+    async def test_usage_overload_and_failed_flush(self):
+        event = UsageEvent(True, "u", "demo", None)
+        with patch("src.mcp_runtime.usage.record_usage", side_effect=RuntimeError) as write:
             async with UsageWriter(capacity=1) as writer:
-                for _ in range(2):
-                    writer.submit(UsageEvent(True, "u", "demo", None))
-        self.assertEqual([lost(key) for key in ("full", "database")], [n + 1 for n in before])
+                writer.submit(event)
+                writer.submit(UsageEvent(True, "u", "overflow", None))
+                self.assertEqual(writer.queue.qsize(), 1)
+            write.assert_called_once_with([event])
+            self.assertTrue(writer.queue.empty())
 
-    async def test_health_trace_and_metrics(self):
+    async def test_health_without_tracing_or_metrics(self):
         app = FastAPI()
         app.include_router(router)
         app.state.serving = True
@@ -145,12 +143,12 @@ class RuntimeIsolation(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await client.get("/health/ready")).status_code, 503)
                 live = await client.get("/health/live")
                 self.assertEqual(live.status_code, 200)
-                self.assertEqual(live.headers["x-trace-id"], "a" * 32)
+                self.assertNotIn("x-trace-id", live.headers)
+                self.assertRegex(live.headers["x-request-id"], "^[a-f0-9]{32}$")
             with patch("src.mcp_management.probes.check_database", return_value=True):
                 self.assertEqual((await client.get("/health/ready")).status_code, 200)
             metrics = await client.get("/metrics")
-            self.assertIn("http_request_duration_seconds_count", metrics.text)
-            self.assertNotIn("a" * 32, metrics.text)
+            self.assertEqual(metrics.status_code, 404)
 
 
 class DefinitionTests(unittest.TestCase):

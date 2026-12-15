@@ -13,7 +13,6 @@ import httpx2
 from fastmcp.exceptions import ToolError
 
 from src.utils.outbound import async_client
-from src.utils.telemetry import stage
 
 
 class RejectCookies(DefaultCookiePolicy):
@@ -55,9 +54,8 @@ class ClientPools:
             entry = self.fixed[role]
         entry.active += 1
         try:
-            with stage(role):
-                async with asyncio.timeout(timeout), entry.slots:
-                    yield entry.client
+            async with asyncio.timeout(timeout), entry.slots:
+                yield entry.client
         except (TimeoutError, httpx.TimeoutException, httpx2.TimeoutException) as exc:
             raise ToolError(f"{role} deadline exceeded") from exc
         finally:

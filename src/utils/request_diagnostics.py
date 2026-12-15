@@ -10,14 +10,11 @@ from time import monotonic
 from urllib.parse import parse_qsl
 from uuid import uuid4
 
-from opentelemetry.trace import SpanKind, StatusCode
-from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.utils.common_logger import logger
 from src.utils.constants import TZ_UTC_8
-from src.utils.telemetry import HTTP, IN_FLIGHT, TRACER
 
 MAX_BODY_BYTES = 64 * 1024
 ERROR_DIRECTORY = Path("logs/request-errors")
@@ -80,26 +77,10 @@ class RequestDiagnostics:
             await self.app(scope, receive, send)
             return
 
-        carrier = {"traceparent": Headers(scope=scope).get("traceparent", "")}
-        parent = TraceContextTextMapPropagator().extract(carrier)
-        with (
-            IN_FLIGHT.track_inprogress(),
-            TRACER.start_as_current_span(
-                "http.request",
-                context=parent,
-                kind=SpanKind.SERVER,
-                record_exception=False,
-                set_status_on_exception=False,
-            ) as span,
-        ):
-            await self._observe(scope, receive, send, span)
-
-    async def _observe(self, scope, receive, send, span):
         started = monotonic()
         headers = Headers(scope=scope)
         record = {
             "request_id": uuid4().hex,
-            "trace_id": f"{span.get_span_context().trace_id:032x}",
             "time": datetime.now(TZ_UTC_8).isoformat(timespec="milliseconds"),
             "method": scope["method"],
             "path": scope["path"],
@@ -126,7 +107,6 @@ class RequestDiagnostics:
                 status_code = message["status"]
                 message = {**message, "headers": list(message.get("headers", []))}
                 message["headers"].append((b"x-request-id", record["request_id"].encode()))
-                message["headers"].append((b"x-trace-id", record["trace_id"].encode()))
                 debug_request()
             await send(message)
 
@@ -136,14 +116,6 @@ class RequestDiagnostics:
             exception_type = type(exc).__name__
             raise
         finally:
-            method = scope["method"]
-            if method not in {"GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"}:
-                method = "OTHER"
-            code = 500 if exception_type else status_code or 500
-            HTTP.labels(method, str(code)).observe(monotonic() - started)
-            span.set_attribute("http.response.status_code", code)
-            if code >= 500:
-                span.set_status(StatusCode.ERROR)
             if status_code is None:
                 debug_request()
             if exception_type is not None or (status_code is not None and status_code >= 400):

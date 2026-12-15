@@ -22,7 +22,6 @@ from src.database.table.baize_table import Base as BaizeBase
 from src.database.table.mcp_crud import Base as MarketBase
 from src.database.table.mcp_crud import McpTool
 from src.mcp_runtime.app import create_app
-from src.utils.telemetry import REGISTRY
 
 
 async def wave(base: str, count: int, rounds: int) -> None:
@@ -68,10 +67,6 @@ async def wave(base: str, count: int, rounds: int) -> None:
         report[name] = {
             f"p{q}_ms": round(values[math.ceil(len(values) * q / 100) - 1], 1) for q in (50, 95, 99) if values
         }
-    for key in ("db_pool_wait_seconds", "db_query_duration_seconds"):
-        total = REGISTRY.get_sample_value(key + "_sum") or 0
-        samples = REGISTRY.get_sample_value(key + "_count") or 1
-        report[key + "_cumulative_mean_ms"] = round(1000 * total / samples, 2)
     print(json.dumps(report), flush=True)
     if errors:
         raise RuntimeError(errors[:2])
@@ -116,22 +111,13 @@ def run(rounds: int) -> None:
             client.get("/health/ready").raise_for_status()
             for count in (2, 200, 500, 1000):
                 asyncio.run(wave(base, count, 1 if count == 2 else rounds))
-    metrics = {
-        key: REGISTRY.get_sample_value(key)
-        for key in ("db_pool_timeout_total", "db_pool_checked_out", "usage_queue_depth")
-    }
-    metrics["drops"] = sum(
-        s.value for m in REGISTRY.collect() for s in m.samples if s.name == "usage_events_dropped_total"
-    )
-    print(json.dumps(metrics))
     with engine.connect() as connection:
         rows = connection.exec_driver_sql("SELECT count(*) FROM t_mcp_market_usage").scalar_one()
         print("Usage records persisted:", rows, flush=True)
         if rows != 1 + 850 * rounds:
             raise RuntimeError("Missing usage attempts")
     engine.dispose()
-    if any(metrics.values()):
-        raise RuntimeError("Resource checks failed")
+
 
 
 if __name__ == "__main__":

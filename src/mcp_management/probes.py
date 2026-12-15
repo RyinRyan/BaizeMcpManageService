@@ -1,13 +1,11 @@
-"""Expose bounded availability checks and process metrics without business data."""
+"""Expose bounded availability checks without business data."""
 
 import asyncio
 
 from fastapi import APIRouter, Request
-from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse
 
 from src.database.conn import check_database
-from src.utils.telemetry import REGISTRY
 
 router = APIRouter(include_in_schema=False)
 
@@ -30,8 +28,3 @@ async def ready(request: Request) -> JSONResponse:
         except TimeoutError:
             pass
     return JSONResponse({"status": "unavailable"}, status_code=503)
-
-
-@router.get("/metrics")
-def metrics() -> Response:
-    return Response(generate_latest(REGISTRY), headers={"Content-Type": CONTENT_TYPE_LATEST})

@@ -7,8 +7,6 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.middleware import Middleware
 
-from src.utils.telemetry import stage
-
 from . import repository
 from .access import require_binding
 from .providers import RequestScopedProvider
@@ -29,16 +27,14 @@ class Usage(Middleware):
         )
 
     async def on_list_tools(self, context, call_next) -> Any:
-        with stage("mcp.list"):
-            self.record(None)
-            return await call_next(context)
+        self.record(None)
+        return await call_next(context)
 
     async def on_call_tool(self, context, call_next) -> Any:
-        with stage("mcp.call"):
-            if self.market:
-                get_http_request().state.verified_tool = await bound_tool(context.message.name)
-            self.record(context.message.name)
-            return await call_next(context)
+        if self.market:
+            get_http_request().state.verified_tool = await bound_tool(context.message.name)
+        self.record(context.message.name)
+        return await call_next(context)
 
 
 class MarketProvider(RequestScopedProvider):

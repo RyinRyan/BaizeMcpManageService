@@ -8,7 +8,6 @@ from src.database.conn import get_db_context
 from src.database.table.baize_table import BaizeServerUsage
 from src.database.table.mcp_crud import McpMarketUsage
 from src.utils.common_logger import logger
-from src.utils.telemetry import DROPS, QUEUE, stage
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,16 +49,13 @@ class UsageWriter:
 
     def submit(self, item: UsageEvent) -> None:
         if not self.worker or self.worker.done():
-            DROPS.labels("offline").inc()
             return
         if len(item.user) > 255 or len(item.tool or "") > 255:
-            DROPS.labels("invalid").inc()
             return
         try:
             self.queue.put_nowait(item)
-            QUEUE.inc()
         except asyncio.QueueFull:
-            DROPS.labels("full").inc()
+            return
 
     async def _run(self) -> None:
         while True:
@@ -74,12 +70,9 @@ class UsageWriter:
                 if item is None:
                     break
                 batch.append(item)
-            QUEUE.dec(len(batch))
             try:
-                with stage("usage.write"):
-                    await asyncio.to_thread(record_usage, batch)
+                await asyncio.to_thread(record_usage, batch)
             except Exception as exc:
-                DROPS.labels("database").inc(len(batch))
                 logger.error("Usage batch failed: {} events, {}", len(batch), type(exc).__name__)
             if item is None:
                 return

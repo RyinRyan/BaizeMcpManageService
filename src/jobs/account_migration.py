@@ -14,7 +14,6 @@ from src.jobs.account_lookup import lookup
 from src.utils.common_logger import logger
 from src.utils.constants import TZ_SHANGHAI, TZ_UTC_8
 from src.utils.outbound import sync_client
-from src.utils.telemetry import JOB_SUCCESS, stage
 from src.utils.time_util import date_format
 
 # Stable bigint shared by every instance using this database.
@@ -34,11 +33,8 @@ def migrate(conn: Connection, client: httpx.Client, url: str) -> int:
 def run_migration(url: str) -> int | None:
     engine = create_engine(database_url(), poolclass=NullPool, hide_parameters=True)
     try:
-        with stage("account.migrate"), engine.connect() as conn:
-            count = migrate_if_available(conn, url)
-            if count is not None:
-                JOB_SUCCESS.set_to_current_time()
-            return count
+        with engine.connect() as conn:
+            return migrate_if_available(conn, url)
     finally:
         engine.dispose()
 

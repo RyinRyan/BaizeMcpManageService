@@ -1,5 +1,38 @@
 # BaizeMCP 内聚重构验证
 
+## 2026-12-15 移除采集（d277377）
+
+受限 Windows 工作区，本机授权执行，Python 3.13、FastMCP 4.2.6。通过 sys.modules 屏蔽
+opentelemetry.sdk、opentelemetry.semconv、prometheus_client 后导入 main 并执行 unittest discover -s tests -v。
+结果为 Ran 139 tests，OK (skipped=3)。pip check、ruff check、ruff format --check 和
+python -m compileall -q main.py pack.py src tests 通过。初次检查发现超长行、导入空行，已修复。
+默认缓存目录拒绝写入，打包测试临时 git init 退出 128。改用独立可写临时及缓存目录，
+隔离环境注入的 Git 配置后重跑成功。未卸载本机包。
+
+|模块|验证结果|
+|---|---|
+|配置、日志|test_config、test_logging、test_operation_log 通过|
+|管理 API|test_management_contract、test_hardening 通过，健康探针正常，指标请求 404，无追踪头|
+|数据库|test_startup_sql 通过，实际往返见下表|
+|市场 MCP、白泽 MCP|test_fastmcp_live、test_publication 通过|
+|OpenAPI 编译与 Dify 流|test_core 通过|
+|打包|test_pack 五项通过|
+|文档|核对 README、设计和依赖清单|
+
+|集成用例|结果及证据|
+|---|---|
+|test_market_lifecycle|未执行，无独立验收服务|
+|test_invalid_requests|未执行，同上|
+|test_baize_registration|未执行，同上|
+|test_migration_cursor_crosses_commit|skipped 'requires testing.database_roundtrip: true in config.yaml and a reachable disposable database'|
+|test_named_unique_constraints|skipped 'requires testing.database_roundtrip: true in config.yaml and a reachable disposable database'|
+|test_publish_bind_discover_revoke|skipped 'requires testing.database_roundtrip: true in config.yaml and a reachable disposable database'|
+
+有条件通过。未连接企业源、Nacos 或真实数据库。具备一次性 PostgreSQL 与测试配置后启用往返测试，
+启动 main.py 验证 /docs、日志并执行 tests/integration/market_acceptance.py。
+
+## 历史验证（含已移除的监控）
+
 2026-12-13（北京时间），第二阶段基线 ab8d0ed，原始基线 eec6277。
 隔离 Linux x86_64 环境，Python 3.12.16、FastMCP 4.2.6、FastAPI 0.141.1、SQLAlchemy 2.0.59、
 HTTPX 0.28.1、HTTPX2 2.18.1、PostgreSQL 16.2。只运行本服务，Nacos 配置响应、AM 和 Dify 使用本地替身。
