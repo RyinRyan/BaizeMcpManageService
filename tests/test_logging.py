@@ -24,6 +24,7 @@ from src.utils.common_logger import (
     OPERATION_FILE_NAME,
     InterceptHandler,
     _rotate_daily_or_full,
+    console_sink,
     log_operation,
     setup_logging,
 )
@@ -298,6 +299,29 @@ class LoggingTests(unittest.TestCase):
         self.assertEqual([path.name for path in audit_directory.iterdir()], [OPERATION_FILE_NAME])
         self.assertIn('"operator":"u001"', read(audit_directory / OPERATION_FILE_NAME))
         self.assertIn(" - ordinary record\n", read(run_directory / LOG_FILE_NAME))
+
+    def test_ide_console_and_file_receive_queued_records(self):
+        directory = run_log_directory(self)
+        stderr = self.use_stderr(terminal=False)
+        setup_logging("INFO", sink=console_sink(), log_dir=directory)
+        logger.info("business message")
+        logging.getLogger("uvicorn.error").info("startup complete")
+        logger.complete()
+        for output in (stderr.getvalue(), read(directory / LOG_FILE_NAME)):
+            self.assertEqual(output.count("business message"), 1)
+            self.assertEqual(output.count("startup complete"), 1)
+
+    def test_pipe_and_file_redirection(self):
+        directory = run_log_directory(self)
+        reader, writer = os.pipe()
+        with os.fdopen(reader) as source, os.fdopen(writer, "w") as pipe:
+            with patch.object(sys, "stderr", pipe):
+                self.assertIs(console_sink(), pipe)
+                console_sink().write("visible\n")
+                pipe.flush()
+                self.assertEqual(source.readline(), "visible\n")
+        with (directory / "terminal.log").open("w") as file, patch.object(sys, "stderr", file):
+            self.assertIsNone(console_sink())
 
     def test_interactive_terminal_keeps_receiving_records(self):
         directory = run_log_directory(self)

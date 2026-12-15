@@ -10,9 +10,11 @@ import inspect
 import json
 import logging
 import os
+import stat
 import sys
 from datetime import datetime
 from pathlib import Path
+from typing import TextIO
 
 from loguru import logger
 
@@ -75,6 +77,18 @@ def _rotate_daily_or_full(message, file):
     last_write = datetime.fromtimestamp(os.fstat(file.fileno()).st_mtime, TZ_UTC_8)
     day = message.record["time"].astimezone(TZ_UTC_8).date()
     return last_write.date() != day or file.tell() + len(message.encode("utf-8")) > LOG_MAX_BYTES
+
+
+def console_sink() -> TextIO | None:
+    """Keep IDE streams and pipes visible without duplicating app.sh file redirection."""
+    stream = sys.stderr
+    if stream is None or getattr(stream, "closed", False):
+        return None
+    try:
+        mode = os.fstat(stream.fileno()).st_mode
+    except (AttributeError, OSError, ValueError):
+        return stream
+    return None if stat.S_ISREG(mode) else stream
 
 
 def _is_terminal(stream):
