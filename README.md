@@ -90,7 +90,7 @@ Nacos 中的配置文档示例（值由部署环境填写）：
 
 也可以用一条 database.url 连接串代替 database 下的 host/port/user/password/database。
 
-该 Nacos 无鉴权，不需要 nacos.username、nacos.password。server、testing 与 nacos 段只取自本地 config.yaml；database、mcp、textwise、account_migration 段只取自 Nacos。远程 YAML 为空、YAML 非法或缺少 database、mcp.baizeagent 字段时会直接报错，config.yaml 中的同名段不能替代。Nacos 不可达时服务无法启动。应用调用凭据仍按用户和应用实时查询。入口应沿用能验证并覆盖身份头的网关。企业 CA 安装到宿主机信任链。程序正常启动不自动建表。复用 t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage 六张表。全新空测试库可在 Nacos 中指好数据库后执行 python -m src.database.init_test_db 显式建表。
+该 Nacos 无鉴权，不需要 nacos.username、nacos.password。server、testing 与 nacos 段只取自本地 config.yaml；database、mcp、textwise、account_migration 段只取自 Nacos。远程 YAML 为空、YAML 非法或缺少 database、mcp.baizeagent 字段时会直接报错，config.yaml 中的同名段不能替代。Nacos 不可达时服务无法启动。应用调用凭据仍按用户和应用实时查询。入口应沿用能验证并覆盖身份头的网关。企业 CA 安装到宿主机信任链。启动时不调用 ORM 自动建表。每次运行 app.sh 或 main.py，在监听端口前按文件名升序执行 [resouces/sql](resouces/sql/README.md) 直属的全部 UTF-8 SQL 文件。脚本必须幂等，随包提交，数据库账号需具备对应权限。多实例通过 PostgreSQL 事务锁串行执行，失败整批回滚并终止启动。目录无 SQL 时跳过，目录缺失时启动失败。详见[设计](docs/design/startup-sql.md)和[验证记录](docs/verify/startup-sql.md)。复用 t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage 六张表。全新部署先创建 PostgreSQL 数据库并选定目标 schema，再启动服务自动执行 [000_init_db.sql](resouces/sql/000_init_db.sql)，也可直接用 psql -X -v ON_ERROR_STOP=1 -1 -f resouces/sql/000_init_db.sql 在目标空库初始化。基线创建六张表、主键、唯一约束及普通索引。已有同名表不会自动修正列和约束，升级需核查存量结构并执行对应增量 SQL。普通索引首次创建可能阻塞写入。
 
 ## 日志
 

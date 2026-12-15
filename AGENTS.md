@@ -79,7 +79,8 @@
 
 ### 数据库
 
-1. 复用六张表：t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage。正常启动不自动建表；建表只走 `python -m src.database.init_test_db`，且只针对空测试库。
+1. 复用六张表：t_mcp_tool、t_mcp_server、t_mcp_tool_reference、t_mcp_market_usage、t_mcp_baize_tool、t_mcp_baize_usage。启动先执行 `resouces/sql/000_init_db.sql`，再执行日期命名的增量 SQL。新部署必须可单独执行基线创建完整结构。模型变更同步维护该基线，并为存量库另增幂等脚本，验证新库重放全部增量也能成功。仅对空测试库使用 `python -m src.database.init_test_db`。
+   **每次数据库变更（含表、字段、索引、约束及数据迁移）必须在同一变更中新增并提交对应的 `resouces/sql/YYYYMMDD_NNN_description.sql` 文件**。使用 UTF-8，按文件名递增，不覆盖历史增量脚本。每次启动全量重放，须验证存量库升级和连续执行两次结果一致。禁止显式事务控制和非事务语句，无法事务内执行的操作须单独评审并提供对应的启动校验 SQL。
 2. 模型变更必须同步 `init_test_db.py` 所用 metadata、`tests/test_database_roundtrip.py` 与设计文档；生产库 DDL 需单独评审。
 3. 驱动为 psycopg3（`postgresql+psycopg`）；连接串密码写明文，代码自动转义，不要预先 URL 编码。
 4. `t_mcp_tool.route` 与 `t_mcp_baize_tool.tool_openapi` 是 JSON 列：新写入的 route 用 `format: openapi-v1` 的单 operation 文档，旧格式由 `src/tool_definition/model.py` 的 `spec_for` 兼读；不要引入第三种格式。
