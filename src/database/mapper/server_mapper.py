@@ -14,6 +14,7 @@ from .tool_mapper import filtered
 
 def create_server(db: Session, server_create) -> McpServer:
     item = McpServer(**server_create.model_dump(exclude={"tool_list"}))
+    item.normalized_endpoint = item.endpoint
     db.add(item)
     db.flush()
     return item
@@ -24,6 +25,8 @@ def get_server(db: Session, server_id: UUID) -> McpServer | None:
 
 
 def update_server_info(db: Session, server: McpServer, update_data: dict) -> None:
+    if "endpoint" in update_data:
+        server.normalized_endpoint = update_data["endpoint"]
     for key, value in update_data.items():
         setattr(server, key, value)
     db.flush()

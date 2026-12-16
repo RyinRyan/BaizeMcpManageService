@@ -5,6 +5,7 @@
 ## 索引
 
 | 记录 | 主题 | 结论 | 日期 | 关联设计 |
+| [server-schema.md](server-schema.md) | 服务端点与存量表 | 本地通过，现场待验 | 2026-12-16 | [设计](../design/server-schema.md) |
 |---|---|---|---|---|
 | [operation-log-dir.md](operation-log-dir.md) | 操作日志目录单独配置 | 有条件通过：110 项中 108 项通过、1 项跳过、1 项为基线已有失败；真实服务冒烟与平台采集待补验 | 2026-12-09 | [设计](../design/operation-log.md) 的变更记录 |
 | [ads-audit.md](ads-audit.md) | ADS 审计 | 专项通过，基线存在失败 | 2026-12-09 | [设计](../design/ads-audit.md) |

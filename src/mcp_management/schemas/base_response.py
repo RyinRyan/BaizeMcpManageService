@@ -12,6 +12,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.responses import JSONResponse
 
+from src.database.diagnostics import database_diagnostics
 from src.utils.common_logger import logger
 
 T = TypeVar("T")
@@ -78,7 +79,14 @@ async def pydantic_validation_error_handler(request: Request, exc: ValidationErr
 
 # Catch database errors
 async def sqlalchemy_error_handler(request: Request, exc: SQLAlchemyError) -> JSONResponse:
-    logger.error("Database operation failed: {}", type(exc).__name__)
+    logger.error(
+        "Database operation failed: {} request_id={} method={} route={} {}",
+        type(exc).__name__,
+        request.scope.get("db_request_id", "-"),
+        request.method,
+        getattr(request.scope.get("route"), "path", "-"),
+        database_diagnostics(exc),
+    )
     return JSONResponse(
         status_code=HttpStatusCode.SERVER_ERROR,
         content=BaseResponse(code=500, message="Database operation failed").model_dump(),

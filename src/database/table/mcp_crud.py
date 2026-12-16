@@ -42,6 +42,7 @@ class McpServer(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(String(255), nullable=True)
     endpoint: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    normalized_endpoint: Mapped[str | None] = mapped_column(String(255))
     author: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=func.now(), nullable=False)

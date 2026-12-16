@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS t_mcp_server (
     name VARCHAR(255) NOT NULL,
     description VARCHAR(255),
     endpoint VARCHAR(255) NOT NULL,
+    normalized_endpoint VARCHAR(255),
     author VARCHAR(255),
     created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,
     updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL,

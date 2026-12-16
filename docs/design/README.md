@@ -5,6 +5,7 @@
 ## 索引
 
 | 文档 | 主题 | 状态 | 基线提交 | 关联验证记录 |
+| [server-schema.md](server-schema.md) | 服务端点与存量表 | 已实现 | be0b2d9 | [验证](../verify/server-schema.md) |
 |---|---|---|---|---|
 | [ads-audit.md](ads-audit.md) | ADS 管理接口审计 | 已实现 | 7e408e3 | [验证](../verify/ads-audit.md) |
 | [operation-log.md](operation-log.md) | 操作日志 operation.log：管理接口写请求的操作人、操作与结果 | 已实现 | cf571bd | [验证记录](../verify/operation-log.md) |

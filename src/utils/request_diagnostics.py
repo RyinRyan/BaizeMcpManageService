@@ -86,6 +86,7 @@ class RequestDiagnostics:
             "path": scope["path"],
             "headers": {name: headers[name] for name in DIAGNOSTIC_HEADERS if name in headers},
         }
+        scope["db_request_id"] = record["request_id"]
         observe_receive, capture_parameters = _body_observer(receive, headers, record)
         status_code = None
         exception_type = None

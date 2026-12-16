@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from src.database.conn import get_engine
+from src.database.diagnostics import database_diagnostics
 from src.utils.common_logger import logger
 
 SQL_DIR = Path(__file__).resolve().parents[2] / "resouces" / "sql"
@@ -27,5 +28,5 @@ def run_startup_sql() -> None:
     except Exception as exc:
         # Driver exception messages can include complete SQL statements and row values.
         error = f"Startup SQL failed at {current.name} ({type(exc).__name__})"
-        logger.error(error)
+        logger.error("{} {}", error, database_diagnostics(exc))
         raise RuntimeError(error) from None

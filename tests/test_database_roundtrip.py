@@ -159,6 +159,11 @@ class DatabaseRoundtrip(unittest.TestCase):
                                         "endpoint": endpoint, "tool_list": [tool_id]})
                         self.assertEqual(res.status_code, 201, res.text)
                         server_id = res.json()["data"]["id"]
+                        from sqlalchemy import text
+                        with engine.connect() as connection:
+                            value = connection.scalar(text("SELECT normalized_endpoint FROM t_mcp_server WHERE id=:id"),
+                                                      {"id": server_id})
+                            self.assertEqual(value, endpoint)
                         try:
                             asyncio.run(self.discover_call(mcp_url, name, True))
                             self.assertEqual(hits, ["/orders"])

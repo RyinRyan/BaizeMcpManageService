@@ -35,6 +35,8 @@ config.yaml 只保留监听地址、日志级别、日志目录和 Nacos 引导�
 
 ## 配置与数据库
 
+启动按文件名执行基线及增量 SQL。20261216_001_server_endpoint.sql 仅在缺列时添加可空 normalized_endpoint，须由有权限的角色执行。保留旧库已有约束。创建及修改端点时原样同步该列，重复端点或重复绑定返回 400。数据库异常日志包含驱动类型、SQLSTATE 及可用的表、列、约束信息。升级前按服务 search_path 执行[六表只读检查](docs/database/schema-drift.sql)，参见[兼容说明](docs/design/server-schema.md)。
+
 配置按来源固定拆分，互不重叠：config.yaml 只保存进程引导配置（server、testing、nacos 三段），不读取环境变量；数据库、白泽服务、Textwise 地址、工号切换等部署环境的值只来自 Nacos，不写入仓库，也不在 config.yaml 中重复声明。同一项配置只有一个来源，不按开关切换，也没有本地回退。
 
 | config.yaml 配置 | 内容 |
